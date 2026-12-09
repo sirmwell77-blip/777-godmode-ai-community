@@ -369,6 +369,7 @@ export function DigitsView({
                   contractMode={contractMode}
                   selectedDigit={selectedDigit}
                   proposal={proposal}
+                  duration={duration}
                 />
               )}
               {isLoading ? <Skeleton className="h-[420px] w-full rounded-xl" /> : renderConfigurable()}
@@ -417,6 +418,7 @@ export function DigitsView({
                       contractMode={contractMode}
                       selectedDigit={selectedDigit}
                       proposal={proposal}
+                      duration={duration}
                     />
                   </CardContent>
                 </Card>
@@ -491,6 +493,7 @@ export function DigitsView({
                       contractMode={contractMode}
                       selectedDigit={selectedDigit}
                       proposal={proposal}
+                      duration={duration}
                     />
 
                     {/* Trade controls */}
@@ -568,6 +571,7 @@ export function DigitsView({
                     contractMode={contractMode}
                     selectedDigit={selectedDigit}
                     proposal={proposal}
+                    duration={duration}
                   />
                 </CardContent>
               </Card>

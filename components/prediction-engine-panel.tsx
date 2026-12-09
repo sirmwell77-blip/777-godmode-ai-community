@@ -121,7 +121,7 @@ function rollingStats(rows: RecordRow[], size: number) {
 }
 
 
-function RiskManager({ baseStake, askPrice, payout }: { baseStake: number; askPrice: number | null; payout: number | null }) {
+function RiskManager({ baseStake, askPrice, payout, latestSettlement }: { baseStake: number; askPrice: number | null; payout: number | null; latestSettlement: RecordRow | null }) {
   const [stopLoss, setStopLoss] = useState('10');
   const [takeProfit, setTakeProfit] = useState('10');
   const [multiplier, setMultiplier] = useState('1.5');
@@ -129,7 +129,7 @@ function RiskManager({ baseStake, askPrice, payout }: { baseStake: number; askPr
   const [maxStake, setMaxStake] = useState('5');
   const [sessionNet, setSessionNet] = useState(0);
   const [step, setStep] = useState(0);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(false);\n  const [continuous, setContinuous] = useState(false);\n  const [rounds, setRounds] = useState(0);\n  const [lastProcessedEpoch, setLastProcessedEpoch] = useState(0);
   useEffect(() => {
     try {
       const saved = localStorage.getItem('777-godmode-risk-v1');
@@ -141,15 +141,15 @@ function RiskManager({ baseStake, askPrice, payout }: { baseStake: number; askPr
         if (typeof v.maxSteps === 'string') setMaxSteps(v.maxSteps);
         if (typeof v.maxStake === 'string') setMaxStake(v.maxStake);
         if (typeof v.sessionNet === 'number') setSessionNet(v.sessionNet);
-        if (typeof v.step === 'number') setStep(v.step);
+        if (typeof v.step === 'number') setStep(v.step);\n        if (typeof v.rounds === 'number') setRounds(v.rounds);\n        if (typeof v.lastProcessedEpoch === 'number') setLastProcessedEpoch(v.lastProcessedEpoch);
       }
     } catch {}
     setLoaded(true);
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    localStorage.setItem('777-godmode-risk-v1', JSON.stringify({ stopLoss, takeProfit, multiplier, maxSteps, maxStake, sessionNet, step }));
-  }, [loaded, stopLoss, takeProfit, multiplier, maxSteps, maxStake, sessionNet, step]);
+    localStorage.setItem('777-godmode-risk-v1', JSON.stringify({ stopLoss, takeProfit, multiplier, maxSteps, maxStake, sessionNet, step, rounds, lastProcessedEpoch }));
+  }, [loaded, stopLoss, takeProfit, multiplier, maxSteps, maxStake, sessionNet, step, rounds, lastProcessedEpoch]);
   const sl = Math.max(0, Number(stopLoss) || 0);
   const tp = Math.max(0, Number(takeProfit) || 0);
   const factor = Math.max(1, Math.min(3, Number(multiplier) || 1));
@@ -158,6 +158,22 @@ function RiskManager({ baseStake, askPrice, payout }: { baseStake: number; askPr
   const proposedStake = baseStake > 0 ? Math.min(baseStake * Math.pow(factor, step), baseStake * cap) : 0;
   const halted = (sl > 0 && sessionNet <= -sl) || (tp > 0 && sessionNet >= tp) || step > steps || (step > 0 && proposedStake >= baseStake * cap);
   const quoteReady = askPrice !== null && payout !== null && askPrice > 0 && payout > 0;
+  useEffect(() => {
+    if (!continuous || !latestSettlement || latestSettlement.settledEpoch <= lastProcessedEpoch) return;
+    if (latestSettlement.askPrice === null || latestSettlement.payout === null) {
+      setLastProcessedEpoch(latestSettlement.settledEpoch);
+      return;
+    }
+    const won = isContractWin(latestSettlement);
+    const simulatedStake = latestSettlement.askPrice * Math.min(Math.pow(factor, step), cap);
+    const delta = won
+      ? (latestSettlement.payout - latestSettlement.askPrice) * (simulatedStake / latestSettlement.askPrice)
+      : -simulatedStake;
+    setSessionNet(v => v + delta);
+    setRounds(v => v + 1);
+    setStep(won ? 0 : step + 1);
+    setLastProcessedEpoch(latestSettlement.settledEpoch);
+  }, [continuous, latestSettlement, lastProcessedEpoch, factor, step, cap]);
   const settle = (won: boolean) => {
     if (!quoteReady || halted) return;
     const delta = won ? (payout! - askPrice!) * (proposedStake / askPrice!) : -proposedStake;
@@ -188,8 +204,8 @@ function RiskManager({ baseStake, askPrice, payout }: { baseStake: number; askPr
         <Button size="sm" variant="outline" className="flex-1" disabled={!quoteReady || halted} onClick={() => settle(false)}>Log settled loss</Button>
         <Button size="sm" variant="outline" className="flex-1" disabled={!quoteReady || halted} onClick={() => settle(true)}>Log settled win</Button>
       </div>
-      <Button size="sm" variant="ghost" className="w-full" onClick={() => { setSessionNet(0); setStep(0); }}>Reset session log</Button>
-      <p className="text-[10px] leading-relaxed text-muted-foreground">Manual logging only: the app does not read settlement outcomes here, block the Deriv Buy control, or execute recovery stakes. The win estimate uses the current proposal payout-to-ask ratio. Martingale can multiply losses quickly; the hard step and stake caps are deliberate. Keep multiplier at 1 to disable progression.</p>
+      <Button size="sm" variant="ghost" className="w-full" onClick={() => { setSessionNet(0); setStep(0); setRounds(0); setLastProcessedEpoch(latestSettlement?.settledEpoch ?? 0); setContinuous(false); }}>Reset session log</Button>
+      <p className="text-[10px] leading-relaxed text-muted-foreground">Continuous mode automatically scores new paper forecasts from the local research ledger and applies the capped stake progression to simulated P/L only. It does not place orders, read account settlement, or block the Deriv Buy control. Martingale can multiply losses quickly; the hard step and stake caps are deliberate. Keep multiplier at 1 to disable progression.</p>
     </section>
   );
 }
@@ -360,7 +376,7 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
           <div className="rounded-md border p-2"><div className="text-lg font-semibold">{frequencyBrier === null ? '—' : frequencyBrier.toFixed(3)}</div><div className="text-[10px] text-muted-foreground">Frequency Brier</div></div>
           <div className="rounded-md border p-2"><div className="text-lg font-semibold">{UNIFORM_BRIER.toFixed(3)}</div><div className="text-[10px] text-muted-foreground">Uniform baseline</div></div>
         </div>
-        <RiskManager baseStake={Number(proposal?.askPrice ?? 0)} askPrice={ask} payout={payout} />
+        <RiskManager baseStake={Number(proposal?.askPrice ?? 0)} askPrice={ask} payout={payout} latestSettlement={sameContract.length ? sameContract[sameContract.length - 1] : null} />
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Probability calibration</h3>
           <div className="grid grid-cols-5 gap-1 text-center">

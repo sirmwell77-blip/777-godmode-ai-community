@@ -7,6 +7,7 @@ export interface AutoTradeCandidate {
   symbol: string;
   contract: string;
   barrier: string;
+  p: number;
   ev?: number;
   lower: number;
   breakEven?: number;
@@ -62,13 +63,17 @@ export function useDemoAutoExecution(
       });
       if (stopped.current) throw new Error('STOP pressed before the purchase request. No order was sent.');
       const proposal = proposalResponse.proposal;
-      if (!proposal?.id || !(Number(proposal.ask_price) > 0)) {
-        throw new Error('Deriv did not return a valid fresh proposal. No order was placed.');
+      const ask = Number(proposal?.ask_price);
+      const payout = Number(proposal?.payout);
+      const freshBreakEven = ask / payout;
+      const freshEv = candidate.p * payout - ask;
+      if (!proposal?.id || !(ask > 0) || !(payout > 0) || !Number.isFinite(freshBreakEven) || candidate.lower <= freshBreakEven || freshEv <= 0) {
+        throw new Error('Fresh authenticated quote failed the confidence or payout test. No order was placed.');
       }
 
       const buyResponse = await ws.send<Record<string, any>>({
         buy: proposal.id,
-        price: String(proposal.ask_price),
+        price: String(ask),
       });
       if (!buyResponse.buy?.contract_id) throw new Error('Deriv did not confirm a contract purchase.');
       lastBuyAt.current = Date.now();

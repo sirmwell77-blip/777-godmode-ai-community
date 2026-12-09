@@ -29,7 +29,8 @@ def init_db():
         c.execute("""CREATE TABLE IF NOT EXISTS deriv_auto_accounts(
           account_id TEXT PRIMARY KEY, account_type TEXT NOT NULL CHECK(account_type='demo'),
           currency TEXT NOT NULL,balance NUMERIC NOT NULL DEFAULT 0,access_token_enc TEXT NOT NULL,
-          refresh_token_enc TEXT,token_expires_at BIGINT NOT NULL DEFAULT 0,token_hash TEXT NOT NULL,updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+          refresh_token_enc TEXT,token_expires_at BIGINT NOT NULL DEFAULT 0,token_hash TEXT NOT NULL,engine_key_hash TEXT NOT NULL DEFAULT '',updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+          ALTER TABLE deriv_auto_accounts ADD COLUMN IF NOT EXISTS engine_key_hash TEXT NOT NULL DEFAULT '';
           CREATE TABLE IF NOT EXISTS auto_sessions(
           account_id TEXT PRIMARY KEY REFERENCES deriv_auto_accounts(account_id) ON DELETE CASCADE,
           state TEXT NOT NULL,stake NUMERIC NOT NULL,stop_loss NUMERIC NOT NULL,take_profit NUMERIC NOT NULL,
@@ -66,7 +67,7 @@ async def verify_account(token,aid):
 def require_account(aid,authorization):
     if not authorization or not authorization.startswith("Bearer "):raise HTTPException(401,"Deriv session required.")
     token=authorization[7:].strip(); row=account_row(aid)
-    if not row or not secrets.compare_digest(row["token_hash"],digest(token)):raise HTTPException(401,"Connect this demo account to the persistent engine first.")
+    if not row or not secrets.compare_digest(row["engine_key_hash"],digest(token)):raise HTTPException(401,"Reconnect this demo account to the persistent engine.")
     return row
 
 class Connect(BaseModel):
@@ -102,13 +103,13 @@ def health():
 @app.post("/api/connect")
 async def connect(body:Connect,authorization:str|None=Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):raise HTTPException(401,"Deriv OAuth access token required.")
-    token=authorization[7:].strip(); a=await verify_account(token,body.account_id)
+    token=authorization[7:].strip(); a=await verify_account(token,body.account_id); engine_key=secrets.token_urlsafe(36)
     with pool.connection() as c:
-        c.execute("""INSERT INTO deriv_auto_accounts(account_id,account_type,currency,balance,access_token_enc,refresh_token_enc,token_expires_at,token_hash)
-        VALUES(%s,'demo',%s,%s,%s,%s,%s,%s) ON CONFLICT(account_id) DO UPDATE SET currency=EXCLUDED.currency,balance=EXCLUDED.balance,
+        c.execute("""INSERT INTO deriv_auto_accounts(account_id,account_type,currency,balance,access_token_enc,refresh_token_enc,token_expires_at,token_hash,engine_key_hash)
+        VALUES(%s,'demo',%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(account_id) DO UPDATE SET currency=EXCLUDED.currency,balance=EXCLUDED.balance,
         access_token_enc=EXCLUDED.access_token_enc,refresh_token_enc=EXCLUDED.refresh_token_enc,token_expires_at=EXCLUDED.token_expires_at,
-        token_hash=EXCLUDED.token_hash,updated_at=now()""",(body.account_id,str(a.get("currency","USD")),float(a.get("balance",0) or 0),encrypt(token),encrypt(body.refresh_token),body.expires_at,digest(token)));c.commit()
-    return {"connected":True,"account_id":body.account_id,"account_type":"demo","currency":a.get("currency","USD"),"balance":float(a.get("balance",0) or 0)}
+        token_hash=EXCLUDED.token_hash,engine_key_hash=EXCLUDED.engine_key_hash,updated_at=now()""",(body.account_id,str(a.get("currency","USD")),float(a.get("balance",0) or 0),encrypt(token),encrypt(body.refresh_token),body.expires_at,digest(token),digest(engine_key)));c.commit()
+    return {"connected":True,"engine_key":engine_key,"account_id":body.account_id,"account_type":"demo","currency":a.get("currency","USD"),"balance":float(a.get("balance",0) or 0)}
 
 @app.post("/api/session/start")
 async def start(body:Start,x_deriv_account:str|None=Header(default=None),authorization:str|None=Header(default=None)):

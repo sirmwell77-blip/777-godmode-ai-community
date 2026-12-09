@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getLastDigit } from '@/lib/digit-stats';
-import type { ContractMode } from '@/lib/types';
+import type { ContractMode, ProposalInfo } from '@/lib/types';
 
 type RecordRow = {
   predicted: number;
@@ -12,12 +12,23 @@ type RecordRow = {
   sourceEpoch: number;
   settledEpoch: number;
   probabilities: number[];
+  frequencyProbabilities: number[];
+  contractMode: ContractMode;
+  barrier: number;
+  contractProbability: number;
+  askPrice: number | null;
+  payout: number | null;
 };
 type PendingRow = {
   predicted: number;
-  sourcePrice: number;
   sourceEpoch: number;
   probabilities: number[];
+  frequencyProbabilities: number[];
+  contractMode: ContractMode;
+  barrier: number;
+  contractProbability: number;
+  askPrice: number | null;
+  payout: number | null;
 };
 type Props = {
   prices: number[];
@@ -26,11 +37,16 @@ type Props = {
   contractMode: ContractMode;
   selectedDigit: number;
   currentEpoch: number | null;
+  proposal: ProposalInfo | null;
 };
 
+const UNIFORM_BRIER = 0.9;
+const emptyDistribution = () => Array(10).fill(0.1) as number[];
+
 function distribution(digits: number[]) {
+  if (!digits.length) return emptyDistribution();
   const counts = Array(10).fill(1) as number[];
-  digits.forEach((digit) => counts[digit]++);
+  digits.forEach((digit) => { if (digit >= 0 && digit <= 9) counts[digit]++; });
   const total = counts.reduce((a, b) => a + b, 0);
   return counts.map((n) => n / total);
 }
@@ -40,7 +56,7 @@ function buildForecast(history: number[], pipSize: number) {
   const baseWindow = digits.slice(-200);
   const recentWindow = digits.slice(-30);
   const previous = digits[digits.length - 1];
-  const base = distribution(baseWindow);
+  const frequencyProbabilities = distribution(baseWindow);
   const recent = distribution(recentWindow);
   const transitions = Array(10).fill(1) as number[];
   let transitionCount = 0;
@@ -53,11 +69,13 @@ function buildForecast(history: number[], pipSize: number) {
   const transitionTotal = transitions.reduce((a, b) => a + b, 0);
   const transition = transitions.map((n) => n / transitionTotal);
   const transitionWeight = transitionCount >= 8 ? 0.25 : 0;
-  const raw = base.map((p, i) => p * (0.55 - transitionWeight) + recent[i] * 0.25 + transition[i] * transitionWeight + p * 0.20);
-  const sum = raw.reduce((a, b) => a + b, 0);
+  const raw = frequencyProbabilities.map((p, i) =>
+    p * (0.55 - transitionWeight) + recent[i] * 0.25 + transition[i] * transitionWeight + p * 0.20
+  );
+  const sum = raw.reduce((a, b) => a + b, 0) || 1;
   const probabilities = raw.map((p) => p / sum);
   const ranked = probabilities.map((p, digit) => ({ digit, p })).sort((a, b) => b.p - a.p);
-  return { probabilities, top: ranked[0], second: ranked[1], sample: digits.length, transitionCount };
+  return { probabilities, frequencyProbabilities, top: ranked[0], second: ranked[1], sample: digits.length };
 }
 
 function contractProbability(probabilities: number[], contract: ContractMode, barrier: number) {
@@ -69,49 +87,67 @@ function contractProbability(probabilities: number[], contract: ContractMode, ba
   return probabilities.filter((_, i) => i % 2 === 1).reduce((a, b) => a + b, 0);
 }
 
-export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, selectedDigit, currentEpoch }: Props) {
+function brier(rows: RecordRow[], key: 'probabilities' | 'frequencyProbabilities') {
+  if (!rows.length) return null;
+  return rows.reduce((total, row) => total + row[key].reduce(
+    (sum, probability, digit) => sum + (probability - (row.actual === digit ? 1 : 0)) ** 2, 0
+  ), 0) / rows.length;
+}
+
+function isContractWin(row: RecordRow) {
+  switch (row.contractMode) {
+    case 'DIGITMATCH': return row.actual === row.barrier;
+    case 'DIGITDIFF': return row.actual !== row.barrier;
+    case 'DIGITOVER': return row.actual > row.barrier;
+    case 'DIGITUNDER': return row.actual < row.barrier;
+    case 'DIGITEVEN': return row.actual % 2 === 0;
+    case 'DIGITODD': return row.actual % 2 === 1;
+  }
+}
+
+function rollingStats(rows: RecordRow[], size: number) {
+  const sample = rows.slice(-size);
+  const scored = sample.filter((row) => row.askPrice !== null && row.payout !== null && row.payout > 0);
+  const wins = scored.filter(isContractWin).length;
+  const net = scored.reduce((sum, row) => {
+    const won = isContractWin(row);
+    return sum + (won ? row.payout! - row.askPrice! : -row.askPrice!);
+  }, 0);
+  return { count: sample.length, scored: scored.length, hitRate: scored.length ? wins / scored.length * 100 : null, net };
+}
+
+export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, selectedDigit, currentEpoch, proposal }: Props) {
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const storageKey = `777-godmode-predictions-v2:${symbol}`;
-  const pendingKey = `777-godmode-pending-v2:${symbol}`;
+  const storageKey = `777-godmode-predictions-v3:${symbol}`;
+  const pendingKey = `777-godmode-pending-v3:${symbol}`;
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
       const parsed = saved ? JSON.parse(saved) as unknown : [];
       const valid = Array.isArray(parsed) ? parsed.filter((row): row is RecordRow =>
-        !!row &&
-        typeof row.predicted === 'number' &&
-        typeof row.actual === 'number' &&
-        typeof row.at === 'number' &&
-        typeof row.sourceEpoch === 'number' &&
-        typeof row.settledEpoch === 'number' &&
-        Array.isArray(row.probabilities) &&
-        row.probabilities.length === 10
+        !!row && typeof row.predicted === 'number' && typeof row.actual === 'number' &&
+        typeof row.sourceEpoch === 'number' && typeof row.settledEpoch === 'number' &&
+        Array.isArray(row.probabilities) && row.probabilities.length === 10 &&
+        Array.isArray(row.frequencyProbabilities) && row.frequencyProbabilities.length === 10 &&
+        typeof row.contractMode === 'string' && typeof row.barrier === 'number' &&
+        typeof row.contractProbability === 'number'
       ) : [];
       setRecords(valid.slice(-1000));
-    } catch {
-      setRecords([]);
-    }
+    } catch { setRecords([]); }
     setLoaded(true);
   }, [storageKey]);
 
   useEffect(() => {
     if (!loaded || prices.length < 30 || currentEpoch === null || !Number.isFinite(currentEpoch)) return;
-    const current = prices[prices.length - 1];
-    const currentDigit = getLastDigit(current, pipSize);
+    const currentDigit = getLastDigit(prices[prices.length - 1], pipSize);
     try {
-      const pendingRaw = localStorage.getItem(pendingKey);
-      const pending = pendingRaw ? JSON.parse(pendingRaw) as PendingRow : null;
-
+      const raw = localStorage.getItem(pendingKey);
+      const pending = raw ? JSON.parse(raw) as PendingRow : null;
       if (pending && currentEpoch > pending.sourceEpoch) {
         const row: RecordRow = {
-          predicted: pending.predicted,
-          actual: currentDigit,
-          at: Date.now(),
-          sourceEpoch: pending.sourceEpoch,
-          settledEpoch: currentEpoch,
-          probabilities: pending.probabilities,
+          ...pending, actual: currentDigit, at: Date.now(), settledEpoch: currentEpoch,
         };
         setRecords((old) => {
           const next = [...old, row].slice(-1000);
@@ -120,34 +156,53 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
         });
         localStorage.removeItem(pendingKey);
       }
-
       if (!pending || currentEpoch > pending.sourceEpoch) {
         const forecast = buildForecast(prices, pipSize);
-        localStorage.setItem(pendingKey, JSON.stringify({
+        const askPrice = proposal && Number.isFinite(proposal.askPrice) ? proposal.askPrice : null;
+        const payout = proposal && Number.isFinite(proposal.payout) ? proposal.payout : null;
+        const nextPending: PendingRow = {
           predicted: forecast.top.digit,
-          sourcePrice: current,
           sourceEpoch: currentEpoch,
           probabilities: forecast.probabilities,
-        } satisfies PendingRow));
+          frequencyProbabilities: forecast.frequencyProbabilities,
+          contractMode,
+          barrier: selectedDigit,
+          contractProbability: contractProbability(forecast.probabilities, contractMode, selectedDigit),
+          askPrice,
+          payout,
+        };
+        localStorage.setItem(pendingKey, JSON.stringify(nextPending));
       }
     } catch {
-      // Storage may be unavailable; the live forecast still renders.
+      // Browser storage can be unavailable; the panel remains read-only.
     }
-  }, [prices, pipSize, currentEpoch, loaded, pendingKey, storageKey]);
+  }, [prices, pipSize, currentEpoch, loaded, pendingKey, storageKey, contractMode, selectedDigit, proposal]);
 
   const forecast = useMemo(() => buildForecast(prices, pipSize), [prices, pipSize]);
   const contractChance = contractProbability(forecast.probabilities, contractMode, selectedDigit);
-  const settled = records.length;
-  const wins = records.filter((r) => r.predicted === r.actual).length;
-  const hitRate = settled ? (wins / settled) * 100 : 0;
-  const brierScore = settled
-    ? records.reduce((total, row) => total + row.probabilities.reduce(
-        (sum, probability, digit) => sum + (probability - (row.actual === digit ? 1 : 0)) ** 2,
-        0
-      ), 0) / settled
-    : null;
-  const enoughData = forecast.sample >= 100;
-  const signal = enoughData && forecast.top.p * 100 >= 15 && (forecast.top.p - forecast.second.p) >= 0.025;
+  const modelBrier = brier(records, 'probabilities');
+  const frequencyBrier = brier(records, 'frequencyProbabilities');
+  const calibration = [0, 1, 2, 3, 4].map((bin) => {
+    const rows = records.filter((row) => {
+      const confidence = Math.max(...row.probabilities);
+      return Math.min(4, Math.floor(confidence * 10)) === bin + 1;
+    });
+    const hits = rows.filter((row) => row.predicted === row.actual).length;
+    return { label: `${(bin + 1) * 10}–${(bin + 2) * 10}%`, count: rows.length, observed: rows.length ? hits / rows.length * 100 : null };
+  });
+  const sameContract = records.filter((row) => row.contractMode === contractMode && row.barrier === selectedDigit);
+  const windows = [100, 500, 1000].map((size) => ({ size, ...rollingStats(sameContract, size) }));
+  const latest = windows[0];
+  const priced = latest.scored;
+  const ask = proposal?.askPrice ?? null;
+  const payout = proposal?.payout ?? null;
+  const breakEven = ask !== null && payout !== null && payout > 0 ? ask / payout : null;
+  const expectedNet = breakEven !== null ? contractChance * payout! - ask! : null;
+  const modelBeatsBaselines = modelBrier !== null && frequencyBrier !== null &&
+    modelBrier < UNIFORM_BRIER && modelBrier < frequencyBrier;
+  const validatedEdge = latest.scored >= 100 && latest.net > 0 && modelBeatsBaselines &&
+    expectedNet !== null && expectedNet > 0;
+  const signal = validatedEdge;
 
   return (
     <Card className="mt-4 border-primary/30">
@@ -156,14 +211,14 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
           <span>777 GODMODE AI · Prediction Engine</span>
           <span className="text-[10px] rounded-full border px-2 py-1 text-muted-foreground">RESEARCH MODE</span>
         </CardTitle>
-        <p className="text-xs text-muted-foreground">Statistical ensemble · last 200 ticks · recent 30 ticks · conditional transitions</p>
+        <p className="text-xs text-muted-foreground">Ensemble vs uniform and frequency baselines · empirical calibration · payout-aware evaluation</p>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-lg bg-muted/50 p-3">
             <div className="text-xs text-muted-foreground">Next-digit candidate</div>
             <div className="text-3xl font-bold">{forecast.top.digit}</div>
-            <div className="text-xs text-muted-foreground">{(forecast.top.p * 100).toFixed(1)}% model estimate</div>
+            <div className="text-xs text-muted-foreground">{(forecast.top.p * 100).toFixed(1)}% experimental estimate</div>
           </div>
           <div className="rounded-lg bg-muted/50 p-3">
             <div className="text-xs text-muted-foreground">Selected contract estimate</div>
@@ -173,18 +228,45 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
         </div>
         <div className="flex items-center justify-between gap-2">
           <span className={signal ? 'text-sm font-semibold text-amber-500' : 'text-sm font-semibold text-muted-foreground'}>
-            {signal ? 'RESEARCH CANDIDATE — NOT VALIDATED' : 'NO TRADE — INSUFFICIENT EDGE'}
+            {signal ? 'RESEARCH EDGE — NOT A TRADE INSTRUCTION' : 'NO TRADE — EDGE NOT PROVEN'}
           </span>
           <span className="text-xs text-muted-foreground">{forecast.sample} ticks</span>
         </div>
         <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-          <div className="rounded-md border p-2"><div className="text-lg font-semibold">{settled}</div><div className="text-[10px] text-muted-foreground">Settled forecasts</div></div>
-          <div className="rounded-md border p-2"><div className="text-lg font-semibold">{settled ? wins : '—'}</div><div className="text-[10px] text-muted-foreground">Exact digit hits</div></div>
-          <div className="rounded-md border p-2"><div className="text-lg font-semibold">{settled ? hitRate.toFixed(1) + '%' : '—'}</div><div className="text-[10px] text-muted-foreground">Observed hit rate</div></div>
-          <div className="rounded-md border p-2"><div className="text-lg font-semibold">{brierScore === null ? '—' : brierScore.toFixed(3)}</div><div className="text-[10px] text-muted-foreground">Multiclass Brier</div></div>
+          <div className="rounded-md border p-2"><div className="text-lg font-semibold">{records.length}</div><div className="text-[10px] text-muted-foreground">Settled forecasts</div></div>
+          <div className="rounded-md border p-2"><div className="text-lg font-semibold">{modelBrier === null ? '—' : modelBrier.toFixed(3)}</div><div className="text-[10px] text-muted-foreground">Model Brier</div></div>
+          <div className="rounded-md border p-2"><div className="text-lg font-semibold">{frequencyBrier === null ? '—' : frequencyBrier.toFixed(3)}</div><div className="text-[10px] text-muted-foreground">Frequency Brier</div></div>
+          <div className="rounded-md border p-2"><div className="text-lg font-semibold">{UNIFORM_BRIER.toFixed(3)}</div><div className="text-[10px] text-muted-foreground">Uniform baseline</div></div>
+        </div>
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">Probability calibration</h3>
+          <div className="grid grid-cols-5 gap-1 text-center">
+            {calibration.map((bin) => <div key={bin.label} className="rounded border p-1">
+              <div className="text-[10px] text-muted-foreground">{bin.label}</div>
+              <div className="text-xs font-semibold">{bin.observed === null ? '—' : `${bin.observed.toFixed(0)}%`}</div>
+              <div className="text-[10px] text-muted-foreground">n={bin.count}</div>
+            </div>)}
+          </div>
+          <p className="text-[10px] text-muted-foreground">Observed exact-digit hit rate within each top-probability band. Empty or small bins are not reliable.</p>
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">Rolling contract results · {contractMode} · barrier {selectedDigit}</h3>
+          <div className="grid grid-cols-3 gap-1 text-center">
+            {windows.map((item) => <div key={item.size} className="rounded border p-2">
+              <div className="text-xs text-muted-foreground">Last {item.size}</div>
+              <div className="text-sm font-semibold">{item.hitRate === null ? '—' : `${item.hitRate.toFixed(1)}%`}</div>
+              <div className="text-[10px] text-muted-foreground">{item.scored} priced</div>
+              <div className={item.net > 0 ? 'text-xs text-emerald-600' : 'text-xs text-muted-foreground'}>Net {item.net >= 0 ? '+' : ''}{item.net.toFixed(2)} USD</div>
+            </div>)}
+          </div>
+        </section>
+        <div className="rounded-md border p-2 text-xs space-y-1">
+          <div className="flex justify-between"><span className="text-muted-foreground">Proposal break-even probability</span><strong>{breakEven === null ? 'Unavailable' : `${(breakEven * 100).toFixed(1)}%`}</strong></div>
+          <div className="flex justify-between"><span className="text-muted-foreground">Estimated net per contract</span><strong>{expectedNet === null ? 'Awaiting proposal' : `${expectedNet >= 0 ? '+' : ''}${expectedNet.toFixed(2)} USD`}</strong></div>
+          <div className="text-[10px] text-muted-foreground">Uses current proposal ask price and payout. Historical results are grouped by contract type and barrier and use the proposal snapshot captured with each forecast.</div>
         </div>
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Experimental statistical estimates only. Forecasts retain their original probability distribution and are scored against the next received tick using exact-digit hit rate and multiclass Brier score. A reconnect or missed tick can make the next received tick differ from the immediately following market tick. Results are stored in this browser only; no trade is executed by this engine.
+          Experimental statistical research only, not a validated predictive model. Forecasts are scored against the next received tick; reconnects can skip market ticks. Results are stored in this browser. This panel never places trades. A positive research signal does not guarantee a winning trade.
         </p>
       </CardContent>
     </Card>

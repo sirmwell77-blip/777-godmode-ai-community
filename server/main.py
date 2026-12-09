@@ -219,8 +219,8 @@ async def auth_socket(aid,a):
 
 async def scan(authed,duration,currency):
     async with websockets.connect(PUBLIC_WS,ping_interval=20,ping_timeout=20,max_size=2**20) as raw:
-        pub=Socket(raw);active=await pub.call({"active_symbols":"brief","product_type":"basic"})
-        syms=[s for s in active.get("active_symbols",[]) if not s.get("is_trading_suspended") and any(k in str(s.get("display_name","")) for k in ("Volatility","Crash","Boom","Bull","Bear"))][:18]
+        pub=Socket(raw);active=await pub.call({"active_symbols":"brief"})
+        syms=[s for s in active.get("active_symbols",[]) if not s.get("is_trading_suspended") and s.get("market")=="synthetic_index"][:18]
         valid=[]
         for s in syms:
             code=str(s.get("underlying_symbol") or s.get("symbol") or "")

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Ban } from 'lucide-react';
+import { Ban, Radar, CandlestickChart, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import { Localize } from '@deriv-com/translations';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -212,6 +212,12 @@ export function DigitsView({
   const { localize, locale } = useAppTranslations();
   const digitTradeTypeOptions = getDigitTradeTypeOptions(localize);
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
+  const [mobileSection, setMobileSection] = useState<'scanner' | 'market' | 'trade'>('market');
+
+  const jumpToMobileSection = (section: 'scanner' | 'market' | 'trade') => {
+    setMobileSection(section);
+    document.getElementById(`mobile-${section}-section`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   // Logged-out Buy opens the login/sign-up prompt instead of sending a buy that
   // would fail with a "Purchase Failed" toast. One gate covers every Buy
@@ -368,7 +374,7 @@ export function DigitsView({
       )}
 
       {!editMode && !isLoading && symbols.length > 0 && (
-        <div className="mx-auto w-full max-w-5xl px-3 pt-3 sm:px-4">
+        <div id="mobile-scanner-section" className="mx-auto w-full max-w-5xl scroll-mt-20 px-3 pt-3 sm:px-4">
           <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} currency={(activeAccount as any)?.currency ?? 'USD'} stake={stake} duration={duration} canDemoAutoTrade={canDemoAutoTrade} accountBalance={activeAccount?.balance ?? '0'} openPositionExposure={openPositionExposure} onExecuteCandidate={executeDemoCandidate} onArmDemoExecution={armDemoAutoExecution} onStopDemoExecution={stopDemoAutoExecution} />
         </div>
       )}
@@ -451,7 +457,7 @@ export function DigitsView({
         )
       ) : isMobile ? (
         /* Standard mobile layout (unchanged): trade type chips + main card. */
-        <div className="flex w-full max-w-7xl mx-auto flex-col px-3 py-2 sm:px-4 sm:py-4 gap-2 sm:gap-3 pb-10">
+        <div className="flex w-full max-w-7xl mx-auto flex-col px-3 py-2 sm:px-4 sm:py-4 gap-2 sm:gap-3 pb-24">
           {isLoading ? (
             <>
               {/* Trade type chips skeleton */}
@@ -465,12 +471,12 @@ export function DigitsView({
             </>
           ) : (
             <>
-              <TradeTypeChips
+              <div id="mobile-market-section" className="scroll-mt-20"><TradeTypeChips
                 className="shrink-0"
                 value={tradeType}
                 options={digitTradeTypeOptions}
                 onValueChange={setTradeType}
-              />
+              /></div>
 
               <Card className="shrink-0 border shadow-sm mb-12">
                 <CardContent className="flex flex-col p-3 pt-3 sm:p-6 sm:pt-4 pb-2 sm:pb-6">
@@ -515,7 +521,7 @@ export function DigitsView({
                     />
 
                     {/* Trade controls */}
-                    <div className="pt-4 sm:pt-6">
+                    <div id="mobile-trade-section" className="scroll-mt-20 pt-4 sm:pt-6">
                       <TradeControls
                         tradeType={tradeType}
                         contractMode={contractMode}
@@ -658,6 +664,24 @@ export function DigitsView({
         <div className="fixed bottom-0 left-0 right-0 py-2 text-center bg-background/80 backdrop-blur-sm">
           <Footer />
         </div>
+      )}
+
+      {!editMode && isMobile && !isLoading && !appConfig && (
+        <nav aria-label="Main mobile navigation" className="fixed bottom-0 left-0 right-0 z-[80] border-t border-border bg-background/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur">
+          <div className="mx-auto grid max-w-lg grid-cols-3 gap-1">
+            {([
+              { id: 'scanner' as const, label: 'Scanner', Icon: Radar },
+              { id: 'market' as const, label: 'Market', Icon: CandlestickChart },
+              { id: 'trade' as const, label: 'Trade', Icon: SlidersHorizontal },
+            ]).map(({ id, label, Icon }) => (
+              <button key={id} type="button" onClick={() => jumpToMobileSection(id)} aria-current={mobileSection === id ? 'page' : undefined}
+                className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors ${mobileSection === id ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'}`}>
+                <Icon className="h-5 w-5" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
       )}
 
       <LoginPromptDialog

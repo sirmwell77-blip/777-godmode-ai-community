@@ -60,6 +60,8 @@ interface UseDigitsTradingReturn {
   sellError: string | null;
   clearSellError: () => void;
   executeDemoCandidate: (candidate: AutoTradeCandidate, stake: string, duration: number, currency: string) => Promise<{ contractId: number; buyPrice: number; payout: number; symbol: string; contract: string }>;
+  armDemoAutoExecution: () => void;
+  stopDemoAutoExecution: () => void;
 }
 
 export type UseDigitsTradingParams = Pick<UseBaseTradingParams, 'ws' | 'isConnected' | 'isExhausted' | 'isAuthenticated' | 'onAuthWSFailed'> & { accountType?: 'demo' | 'real' };
@@ -125,7 +127,7 @@ export function useDigitsTrading({ ws, isConnected, isExhausted, isAuthenticated
     return null;
   }, [currentTick, prices, pipSize]);
 
-  const executeDemoCandidate = useDemoAutoExecution(ws, tradingIsConnected, isAuthenticated, accountType, openPositions.length);
+  const { execute: executeDemoCandidate, arm: armDemoAutoExecution, stop: stopDemoAutoExecution } = useDemoAutoExecution(ws, tradingIsConnected, isAuthenticated, accountType, openPositions.length);
 
   const {
     buyContract: buyWithProposal,
@@ -204,5 +206,7 @@ export function useDigitsTrading({ ws, isConnected, isExhausted, isAuthenticated
     sellError,
     clearSellError,
     executeDemoCandidate,
+    armDemoAutoExecution,
+    stopDemoAutoExecution,
   };
 }

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 
 type EngineStatus = {
   state: string; message?: string; realized_pnl?: number; open_contract_id?: number | null;
+  martingale_enabled?:boolean; martingale_multiplier?:number; martingale_max_steps?:number; loss_streak?:number; next_stake?:number;
   last_symbol?: string; last_contract?: string; trades?: Array<{contract_id:number;symbol:string;contract_type:string;profit:number|null;status:string}>;
 };
 const ENGINE_URL = (process.env.NEXT_PUBLIC_AUTO_ENGINE_URL || '').replace(/\/$/, '');
@@ -16,6 +17,9 @@ export function PersistentAutoTrade({accountId,accountType,balance,currency}:{ac
   const [stopLoss,setStopLoss]=useState('10');
   const [takeProfit,setTakeProfit]=useState('10');
   const [duration,setDuration]=useState('1');
+  const [martingaleEnabled,setMartingaleEnabled]=useState(false);
+  const [martingaleMultiplier,setMartingaleMultiplier]=useState('1.5');
+  const [martingaleMaxSteps,setMartingaleMaxSteps]=useState('2');
   const [engineKey,setEngineKey]=useState('');
   const [status,setStatus]=useState<EngineStatus>({state:'DISCONNECTED'});
   const [busy,setBusy]=useState(false);
@@ -70,7 +74,7 @@ export function PersistentAutoTrade({accountId,accountType,balance,currency}:{ac
       if(!key){await connect();key=localStorage.getItem(keyName)||'';}
       if(!key)throw new Error('Persistent engine connection is not ready.');
       const authHeaders={'Content-Type':'application/json','X-Deriv-Account':accountId||'','Authorization':'Bearer '+key};
-      const res=await fetch(ENGINE_URL+'/api/session/start',{method:'POST',headers:authHeaders,body:JSON.stringify({stake:Number(stake),stop_loss:Number(stopLoss),take_profit:Number(takeProfit),duration:Number(duration)})});
+      const res=await fetch(ENGINE_URL+'/api/session/start',{method:'POST',headers:authHeaders,body:JSON.stringify({stake:Number(stake),stop_loss:Number(stopLoss),take_profit:Number(takeProfit),duration:Number(duration),martingale_enabled:martingaleEnabled,martingale_multiplier:Number(martingaleMultiplier),martingale_max_steps:Number(martingaleMaxSteps)})});
       const data=await res.json().catch(()=>({}));
       if(!res.ok)throw new Error(data.detail||'Could not start engine.');
       setStatus({state:data.state,message:data.message});await refreshStatus();
@@ -103,9 +107,19 @@ export function PersistentAutoTrade({accountId,accountType,balance,currency}:{ac
         <label className="text-[11px] text-muted-foreground">Session stop-loss ({currency})<input aria-label="Session stop loss" type="number" min="0.01" step="0.01" value={stopLoss} onChange={e=>setStopLoss(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3 text-sm text-foreground"/></label>
         <label className="text-[11px] text-muted-foreground">Session take-profit ({currency})<input aria-label="Session take profit" type="number" min="0.01" step="0.01" value={takeProfit} onChange={e=>setTakeProfit(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3 text-sm text-foreground"/></label>
       </div>
+      <div className="rounded-lg border p-3 space-y-2">
+        <label className="flex min-h-8 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={martingaleEnabled} onChange={e=>setMartingaleEnabled(e.target.checked)} className="h-4 w-4"/> Enable Martingale recovery</label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[11px] text-muted-foreground">Loss multiplier<input aria-label="Martingale multiplier" type="number" min="1.1" max="2" step="0.1" value={martingaleMultiplier} onChange={e=>setMartingaleMultiplier(e.target.value)} disabled={!martingaleEnabled} className="mt-1 min-h-10 w-full rounded-lg border bg-background px-3 text-sm text-foreground disabled:opacity-50"/></label>
+          <label className="text-[11px] text-muted-foreground">Maximum recovery steps<input aria-label="Maximum Martingale recovery steps" type="number" min="1" max="3" step="1" value={martingaleMaxSteps} onChange={e=>setMartingaleMaxSteps(e.target.value)} disabled={!martingaleEnabled} className="mt-1 min-h-10 w-full rounded-lg border bg-background px-3 text-sm text-foreground disabled:opacity-50"/></label>
+        </div>
+        <p className="text-[10px] leading-relaxed text-muted-foreground">After a loss, the next stake increases by the selected multiplier. A win resets it to the base stake. The engine stops after the configured consecutive recovery losses; no unlimited progression.</p>
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-lg bg-muted/60 p-2"><span className="block text-[10px] text-muted-foreground">Session realized P/L</span><strong className="text-base">{Number(status.realized_pnl||0).toFixed(2)} {currency}</strong></div>
         <div className="rounded-lg bg-muted/60 p-2"><span className="block text-[10px] text-muted-foreground">Open contract</span><strong className="text-sm">{status.open_contract_id?'#'+status.open_contract_id:'None'}</strong></div>
+        <div className="rounded-lg bg-muted/60 p-2"><span className="block text-[10px] text-muted-foreground">Next stake</span><strong className="text-sm">{Number(status.next_stake||stake).toFixed(2)} {currency}</strong></div>
+        <div className="rounded-lg bg-muted/60 p-2"><span className="block text-[10px] text-muted-foreground">Consecutive losses</span><strong className="text-sm">{status.loss_streak||0}</strong></div>
       </div>
       {status.last_symbol&&<div className="text-xs">Current / last market: <strong>{status.last_symbol} · {status.last_contract}</strong></div>}
       {status.message&&<div className="rounded-lg border p-2 text-xs">{status.message}</div>}
@@ -115,7 +129,7 @@ export function PersistentAutoTrade({accountId,accountType,balance,currency}:{ac
         <Button className="min-h-11 w-full font-bold" disabled={busy||running||!ENGINE_URL||accountType!=='demo'||!(Number(stake)>0&&Number(stake)<=Number(balance))||!(Number(stopLoss)>0)||!(Number(takeProfit)>0)||!(Number(duration)>=1&&Number(duration)<=10)} onClick={start}>{busy?'PLEASE WAIT':'START PERSISTENT AUTO'}</Button>
         <Button variant="destructive" className="min-h-11 w-full font-bold" disabled={busy||(!running&&!status.open_contract_id)} onClick={stop}>STOP ENGINE</Button>
       </div>
-      <div className="text-[10px] leading-relaxed text-muted-foreground">The hosted service monitors the session independently of this page. TP/SL are session-level realized-profit limits: an open contract is monitored to settlement, then the engine stops before another purchase once a limit is reached. If the Deriv connection or hosted service fails, the engine pauses and will not keep buying. No martingale. Historical test results are not a guaranteed win rate.</div>
+      <div className="text-[10px] leading-relaxed text-muted-foreground">The hosted service monitors the session independently of this page. TP/SL are session-level realized-profit limits: an open contract is monitored to settlement, then the engine stops before another purchase once a limit is reached. If the Deriv connection or hosted service fails, the engine pauses and will not keep buying. Martingale is optional and capped; a larger next stake may exceed available balance and stop the session. Historical test results are not a guaranteed win rate.</div>
       {status.trades&&status.trades.length>0&&<div className="space-y-1"><div className="text-[10px] font-bold tracking-wide">RECENT SERVER-RECORDED CONTRACTS</div>{status.trades.slice(0,5).map(t=><div key={t.contract_id} className="flex justify-between gap-2 border-b py-1 text-[10px]"><span>#{t.contract_id} · {t.symbol} · {t.contract_type}</span><span>{t.profit===null?'OPEN':Number(t.profit).toFixed(2)+' '+currency}</span></div>)}</div>}
     </CardContent>
   </Card>;

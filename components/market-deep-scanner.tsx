@@ -48,6 +48,9 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
  const validated=!!best&&best.ev!==undefined&&best.ev>0&&best.lower>best.breakEven!;
  const qualified=useMemo(()=>rows.filter(r=>r.ev!==undefined&&r.ev>0&&r.breakEven!==undefined&&r.lower>r.breakEven),[rows]);
  useEffect(()=>{
+  if(autoTradeEnabled&&!canDemoAutoTrade){onStopDemoExecution?.();setAutoTradeEnabled(false);setAutoPick(false);setExecutionStatus('STOPPED · demo account disconnected or no longer selected');}
+ },[autoTradeEnabled,canDemoAutoTrade,onStopDemoExecution]);
+ useEffect(()=>{
   if(!autoTradeEnabled||sessionStartBalance===null)return;
   const balance=effectiveBalance,lossLimit=Number(maxSessionLoss),profitLimit=Number(sessionProfitTarget);
   if(!Number.isFinite(balance)||!Number.isFinite(lossLimit)||!Number.isFinite(profitLimit)||lossLimit<=0||profitLimit<=0)return;

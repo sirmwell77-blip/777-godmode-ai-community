@@ -583,7 +583,7 @@ export function DigitsView({
             </>
           )}
         </div>
-      ) : isMobile ? (
+      ) : (
         <div className="mx-auto w-full max-w-5xl px-4 py-8 text-center text-sm text-muted-foreground">Select Manual Trade or Auto Trade above.</div>
       ) : (
         /* Standard desktop layout: the SAME two-column split as the no-code

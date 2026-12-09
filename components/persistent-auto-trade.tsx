@@ -77,7 +77,8 @@ export function PersistentAutoTrade({accountId,accountType,balance,currency}:{ac
     }catch(e){setError(e instanceof Error?e.message:'Start failed');}
     finally{setBusy(false);}
   };
-  const reconnect=async()=>{setBusy(true);setError("");try{await connect();await refreshStatus();}catch(e){setError(e instanceof Error?e.message:"Reconnect failed");}finally{setBusy(false);}};\n  const stop=async()=>{
+  const reconnect=async()=>{setBusy(true);setError("");try{await connect();await refreshStatus();}catch(e){setError(e instanceof Error?e.message:"Reconnect failed");}finally{setBusy(false);}};
+  const stop=async()=>{
     setBusy(true);setError('');
     try{const data=await request('/api/session/stop','POST',{});setStatus({...status,state:data.state,message:data.message});}
     catch(e){setError(e instanceof Error?e.message:'Stop failed');}

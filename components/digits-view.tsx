@@ -408,7 +408,7 @@ export function DigitsView({
 
       {!editMode && !isLoading && symbols.length > 0 && (!isMobile || tradeMode === 'auto') && (
         <div id="mobile-scanner-section" className="mx-auto w-full max-w-5xl scroll-mt-20 px-3 pt-3 sm:px-4">
-          <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} currency={(activeAccount as any)?.currency ?? 'USD'} stake={stake} duration={duration} canDemoAutoTrade={canDemoAutoTrade} accountBalance={activeAccount?.balance ?? '0'} openPositionExposure={openPositionExposure} onExecuteCandidate={executeDemoCandidate} onArmDemoExecution={armDemoAutoExecution} onStopDemoExecution={stopDemoAutoExecution} />
+          <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} currency={(activeAccount as any)?.currency ?? 'USD'} stake={stake} duration={duration} canDemoAutoTrade={canDemoAutoTrade} accountBalance={activeAccount?.balance ?? '0'} openPositionExposure={openPositionExposure} onExecuteCandidate={executeDemoCandidate} onArmDemoExecution={armDemoAutoExecution} onStopDemoExecution={stopDemoAutoExecution} accountId={activeAccount?.account_id} accountType={activeAccount?.account_type} />
         </div>
       )}
 

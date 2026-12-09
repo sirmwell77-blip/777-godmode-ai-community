@@ -13,7 +13,7 @@ services:
           name: 777-godmode-engine-db
           property: connectionString
       - key: DERIV_APP_ID
-        sync: false
+        value: 359VYHyhL4K1KVh14Y7Gr
       - key: TOKEN_ENCRYPTION_KEY
         generateValue: true
       - key: APP_ORIGIN

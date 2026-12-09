@@ -8,20 +8,25 @@ type Row={symbol:string;name:string;ticks:number;contract:string;barrier:string;
 function wilsonLower(wins:number,n:number){if(!n)return 0;const z=1.96,ph=wins/n,z2=z*z;return (ph+z2/(2*n)-z*Math.sqrt((ph*(1-ph)+z2/(4*n))/n))/(1+z2/n);}
 function digit(price:number,pip:number){const d=pip>=1?0:(pip.toString().split('.')[1]||'').length;return Number(price.toFixed(d).slice(-1));}
 function analyse(s:ActiveSymbol,prices:number[]):Row|null{
- if(prices.length<200)return null;
+ if(prices.length<500)return null;
  const x=s as any,symbol=String(x.underlying_symbol??x.symbol),name=String(x.underlying_symbol_name??x.display_name??symbol),pip=Number(x.pip_size??x.pip??.01);
- const ds=prices.map(p=>digit(p,pip)),recent=ds.slice(-200),c=Array(10).fill(1),rc=Array(10).fill(1);
- ds.forEach(d=>c[d]++);recent.forEach(d=>rc[d]++);
- const total=c.reduce((a:number,b:number)=>a+b,0),rt=rc.reduce((a:number,b:number)=>a+b,0),p=c.map((n:number)=>n/total),rp=rc.map((n:number)=>n/rt);
+ const ds=prices.map(p=>digit(p,pip)),split=Math.max(300,Math.floor(ds.length*.8)),train=ds.slice(0,split),holdout=ds.slice(split);
+ if(holdout.length<100)return null;
  const candidates:{contract:string;barrier:string;p:number;base:number;recent:number;lower:number}[]=[];
- const add=(contract:string,barrier:string,hit:(d:number)=>boolean,base:number)=>{const wins=ds.filter(hit).length,rwins=recent.filter(hit).length;candidates.push({contract,barrier,p:wins/ds.length,base,recent:rwins/recent.length,lower:wilsonLower(wins,ds.length)});};
- const top=p.indexOf(Math.max(...p));
+ const add=(contract:string,barrier:string,hit:(d:number)=>boolean,base:number)=>{
+  const wins=train.filter(hit).length,trainRate=(wins+1)/(train.length+2);
+  candidates.push({contract,barrier,p:trainRate,base,recent:0,lower:0});
+ };
+ const top=Array.from({length:10},(_,i)=>({i,n:train.filter(d=>d===i).length})).sort((a,b)=>b.n-a.n)[0].i;
  add('DIGITMATCH',String(top),d=>d===top,.1);add('DIGITDIFF',String(top),d=>d!==top,.9);
  [1,2,3,4,5,6,7,8].forEach(b=>{add('DIGITOVER',String(b),d=>d>b,(9-b)/10);add('DIGITUNDER',String(b),d=>d<b,b/10);});
  add('DIGITEVEN','—',d=>d%2===0,.5);add('DIGITODD','—',d=>d%2===1,.5);
- const best=candidates.sort((a,b)=>(b.lower-b.base)-(a.lower-a.base))[0],edge=best.p-best.base,re=best.recent-best.base,stability=Math.max(0,1-Math.abs(edge-re)*3);
- const score=Math.max(0,Math.min(100,(best.lower-best.base)*250+(re*100)*.25))*stability;
- return {symbol,name,ticks:prices.length,contract:best.contract,barrier:best.barrier,p:best.p,base:best.base,recent:best.recent,lower:best.lower,score};
+ const chosen=candidates.sort((a,b)=>(b.p-b.base)-(a.p-a.base))[0];
+ const hit=(d:number)=>chosen.contract==='DIGITMATCH'?d===Number(chosen.barrier):chosen.contract==='DIGITDIFF'?d!==Number(chosen.barrier):chosen.contract==='DIGITOVER'?d>Number(chosen.barrier):chosen.contract==='DIGITUNDER'?d<Number(chosen.barrier):chosen.contract==='DIGITEVEN'?d%2===0:d%2===1;
+ const wins=holdout.filter(hit).length,observed=wins/holdout.length,lower=wilsonLower(wins,holdout.length);
+ const edge=lower-chosen.base;
+ const score=Math.max(0,Math.min(100,edge*250));
+ return {symbol,name,ticks:prices.length,contract:chosen.contract,barrier:chosen.barrier,p:observed,base:chosen.base,recent:observed,lower,score};
 }
 export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='1',duration=1}:{symbols:ActiveSymbol[];onSelectMarket:(symbol:string)=>void;currency?:string;stake?:string;duration?:number}){
  const [rows,setRows]=useState<Row[]>([]),[status,setStatus]=useState('Waiting for market list'),[scanned,setScanned]=useState(0),[running,setRunning]=useState(false),[refresh,setRefresh]=useState(0);
@@ -40,10 +45,10 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
  },[symbols,refresh,currency,stake,duration]);
  const best=[...rows].filter(r=>r.ev!==undefined).sort((a,b)=>(b.ev??-Infinity)-(a.ev??-Infinity))[0]??rows[0];
  const validated=!!best&&best.ev!==undefined&&best.ev>0&&best.lower>best.breakEven!;
- return <Card className="mt-4 border-primary/40"><CardHeader className="pb-2"><CardTitle className="flex items-center justify-between text-base"><span>MARKET DEEP SCANNER</span><span className="text-[10px] rounded-full border px-2 py-1">{running?'SCANNING':'RESEARCH'}</span></CardTitle><p className="text-xs text-muted-foreground">Cross-market history · 95% confidence floor · live proposal payout check · {currency}</p></CardHeader><CardContent className="space-y-3">
+ return <Card className="mt-4 border-primary/40"><CardHeader className="pb-2"><CardTitle className="flex items-center justify-between text-base"><span>MARKET DEEP SCANNER</span><span className="text-[10px] rounded-full border px-2 py-1">{running?'SCANNING':'RESEARCH'}</span></CardTitle><p className="text-xs text-muted-foreground">Chronological holdout test · 95% confidence floor · live proposal payout check · {currency}</p></CardHeader><CardContent className="space-y-3">
  <div className="flex items-center justify-between gap-2"><span className="text-xs">{status} · {scanned} markets checked</span><Button size="sm" variant="outline" disabled={running} onClick={()=>setRefresh(v=>v+1)}>Rescan markets</Button></div>
  {best?<div className="rounded-lg border-2 border-primary/40 p-3 space-y-2"><div className="text-[10px] text-muted-foreground">{validated?'BEST PAYOUT-ADJUSTED CANDIDATE':'TOP RESEARCH CANDIDATE'}</div><div className="text-lg font-bold">{best.name}</div><div className="grid grid-cols-2 gap-2 text-xs"><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">What to analyse</div><strong>{best.contract} {best.barrier!=='—'?'· '+best.barrier:''} · {Math.max(1,duration)} ticks</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Observed frequency</div><strong>{(best.p*100).toFixed(1)}%</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">95% lower confidence</div><strong>{(best.lower*100).toFixed(1)}%</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Break-even</div><strong>{best.breakEven!==undefined?(best.breakEven*100).toFixed(1)+'%':'Waiting for quote'}</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Proposal ask / payout</div><strong>{best.ask!==undefined?best.ask.toFixed(2)+' / '+best.payout?.toFixed(2):best.quoteStatus??'Checking quote'}</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Expected net / round</div><strong>{best.ev!==undefined?best.ev.toFixed(3)+' '+currency:'Pending'}</strong></div></div><div className={validated?'text-xs font-semibold text-amber-600':'text-xs font-semibold text-rose-500'}>{validated?'POSITIVE MODEL ESTIMATE — DEMO VALIDATION STILL REQUIRED':'NO VERIFIED TRADE — WAIT'}</div><Button size="sm" variant="outline" className="w-full" onClick={()=>onSelectMarket(best.symbol)}>Select {best.symbol} for analysis</Button></div>:<div className="rounded border p-3 text-sm text-muted-foreground">No market history received yet. Check connection and rescan.</div>}
  <div className="space-y-1">{rows.slice(0,10).map((r,i)=><div key={r.symbol} className="flex items-center justify-between gap-2 border-b py-2 text-xs"><span className="min-w-0 truncate"><strong>#{i+1} {r.name}</strong><span className="block text-muted-foreground">{r.contract} {r.barrier} · {r.ticks} ticks · {r.quoteStatus??'quote pending'}</span></span><span className="shrink-0 text-right"><strong>{(r.p*100).toFixed(1)}%</strong><span className="block text-muted-foreground">{r.ev!==undefined?'EV '+r.ev.toFixed(2):'score '+r.score.toFixed(1)}</span></span></div>)}</div>
- <p className="text-[10px] leading-relaxed text-muted-foreground">Probability is an in-sample historical frequency, with a Wilson confidence floor; it is not a forecast or verified win rate. Payout-adjusted EV assumes that estimate repeats. It requires chronological out-of-sample testing before any trade. Scanner never buys contracts.</p>
+ <p className="text-[10px] leading-relaxed text-muted-foreground">The contract is selected on the earlier training segment and evaluated on a later holdout segment. Holdout frequency and Wilson lower bound are historical test results, not a forecast or verified future win rate. Payout-adjusted EV assumes holdout performance repeats. Further rolling walk-forward testing is required. Scanner never buys contracts.</p>
  </CardContent></Card>;
 }

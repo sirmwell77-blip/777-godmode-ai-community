@@ -43,8 +43,8 @@ export function useDemoAutoExecution(
 
     const amount = Number(stakeValue);
     const duration = Math.max(1, Math.floor(Number(durationValue)));
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 10) {
-      throw new Error('Demo auto stake must be greater than 0 and no more than 10 account-currency units.');
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Demo auto stake must be greater than 0.');
     }
     if (!Number.isFinite(duration) || duration < 1) throw new Error('Invalid contract duration.');
 

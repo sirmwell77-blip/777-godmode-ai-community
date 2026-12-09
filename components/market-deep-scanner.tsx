@@ -30,7 +30,7 @@ function analyse(s:ActiveSymbol,prices:number[]):Row|null{
 }
 export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='1',duration=1,canDemoAutoTrade=false,accountBalance='0',openPositionExposure=0,onExecuteCandidate,onArmDemoExecution,onStopDemoExecution,accountId,accountType}:{symbols:ActiveSymbol[];onSelectMarket:(symbol:string)=>void;currency?:string;stake?:string;duration?:number;canDemoAutoTrade?:boolean;accountBalance?:string;openPositionExposure?:number;onExecuteCandidate?:(candidate:Row,stake:string,duration:number,currency:string)=>Promise<unknown>;onArmDemoExecution?:()=>void;onStopDemoExecution?:()=>void;accountId?:string;accountType?:'demo'|'real'}){
  const effectiveBalance = Number(accountBalance) + Math.max(0, Number(openPositionExposure) || 0);
- const [rows,setRows]=useState<Row[]>([]),[status,setStatus]=useState('Waiting for market list'),[scanned,setScanned]=useState(0),[running,setRunning]=useState(false),[refresh,setRefresh]=useState(0),[autoPick,setAutoPick]=useState(false),[autoStatus,setAutoStatus]=useState('AUTO PICK OFF'),[autoTradeEnabled,setAutoTradeEnabled]=useState(false),[autoStake,setAutoStake]=useState(stake),[executionStatus,setExecutionStatus]=useState('DEMO AUTO-TRADE OFF'),[maxSessionLoss,setMaxSessionLoss]=useState('10'),[sessionProfitTarget,setSessionProfitTarget]=useState('10'),[sessionStartBalance,setSessionStartBalance]=useState<number|null>(null);
+ const [rows,setRows]=useState<Row[]>([]),[status,setStatus]=useState('Waiting for market list'),[scanned,setScanned]=useState(0),[running,setRunning]=useState(false),[refresh,setRefresh]=useState(0),[autoPick,setAutoPick]=useState(false),[autoStatus,setAutoStatus]=useState('AUTO PICK OFF'),[autoTradeEnabled,setAutoTradeEnabled]=useState(false),[autoStake,setAutoStake]=useState(stake),[autoDuration,setAutoDuration]=useState(String(duration)),[executionStatus,setExecutionStatus]=useState('DEMO AUTO-TRADE OFF'),[maxSessionLoss,setMaxSessionLoss]=useState('10'),[sessionProfitTarget,setSessionProfitTarget]=useState('10'),[sessionStartBalance,setSessionStartBalance]=useState<number|null>(null);
  useEffect(()=>{
   if(!symbols.length)return;let cancelled=false;const ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');const histories=new Map<number,ActiveSymbol>(),quotes=new Map<number,Row>();let id=100,timer:ReturnType<typeof setTimeout>;
   const finish=()=>{if(!cancelled){setRunning(false);setStatus('Scan complete · payout-adjusted research ranking');}};
@@ -63,14 +63,14 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
  },[autoTradeEnabled,onStopDemoExecution]);
  useEffect(()=>{
   if(!autoTradeEnabled||sessionStartBalance===null)return;
-  const balance=effectiveBalance,lossLimit=Number(maxSessionLoss),profitLimit=Number(sessionProfitTarget);
+  const balance=Number(accountBalance),lossLimit=Number(maxSessionLoss),profitLimit=Number(sessionProfitTarget);
   if(!Number.isFinite(balance)||!Number.isFinite(lossLimit)||!Number.isFinite(profitLimit)||lossLimit<=0||profitLimit<=0)return;
   const sessionPnl=balance-sessionStartBalance;
   if(sessionPnl<=-lossLimit||sessionPnl>=profitLimit){
    setAutoTradeEnabled(false);setAutoPick(false);onStopDemoExecution?.();
    setExecutionStatus(sessionPnl<=-lossLimit?'SESSION STOP-LOSS HIT · '+sessionPnl.toFixed(2)+' '+currency:'SESSION TAKE-PROFIT HIT · '+sessionPnl.toFixed(2)+' '+currency);
   }
- },[autoTradeEnabled,sessionStartBalance,effectiveBalance,maxSessionLoss,sessionProfitTarget,currency,onStopDemoExecution]);
+ },[autoTradeEnabled,sessionStartBalance,accountBalance,maxSessionLoss,sessionProfitTarget,currency,onStopDemoExecution]);
  useEffect(()=>{
   if(!autoPick)return;
   if(!qualified.length){setAutoStatus('WAITING · no candidate passed confidence and payout checks');const retry=setTimeout(()=>setRefresh(v=>v+1),20000);return()=>clearTimeout(retry);}
@@ -87,7 +87,7 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
      }else if(Number(autoStake)>Math.max(0,Number(accountBalance)||0)){
       setExecutionStatus('BLOCKED · stake exceeds available account balance');
      }else{
-      void onExecuteCandidate(chosen,autoStake,duration,currency)
+      void onExecuteCandidate(chosen,autoStake,Number(autoDuration),currency)
        .then((result:any)=>setExecutionStatus('DEMO CONTRACT BOUGHT · #'+result.contractId+' · '+result.symbol+' '+result.contract))
        .catch((error:unknown)=>setExecutionStatus('WAIT / BLOCKED · '+(error instanceof Error?error.message:'Execution failed')));
      }
@@ -96,7 +96,7 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
   setAutoStatus('SELECTED '+chosen.name+' · '+chosen.contract+' · '+(chosen.ev??0).toFixed(2)+' '+currency+' estimated EV');
   const timer=setTimeout(()=>setRefresh(v=>v+1),20000);
   return()=>clearTimeout(timer);
- },[autoPick,autoTradeEnabled,qualified,onSelectMarket,currency,canDemoAutoTrade,onExecuteCandidate,autoStake,duration,accountBalance]);
+ },[autoPick,autoTradeEnabled,qualified,onSelectMarket,currency,canDemoAutoTrade,onExecuteCandidate,autoStake,autoDuration,accountBalance]);
 
  return <Card className="mt-3 w-full min-w-0 overflow-hidden rounded-2xl border-primary/30 shadow-sm sm:mt-4"><CardHeader className="space-y-1.5 p-3 pb-2 sm:p-5 sm:pb-3"><CardTitle className="flex items-center justify-between gap-2 text-sm font-bold tracking-wide sm:text-base"><span>MARKET DEEP SCANNER</span><span className="text-[10px] rounded-full border px-2 py-1">{running?'SCANNING':'RESEARCH'}</span></CardTitle><p className="text-[11px] leading-relaxed text-muted-foreground sm:text-xs">Chronological holdout test · 95% confidence floor · live proposal payout check · {currency}</p></CardHeader><CardContent className="min-w-0 space-y-3 p-3 pt-2 sm:space-y-4 sm:p-5 sm:pt-3">
  <div className="flex flex-col gap-2 rounded-xl bg-muted/40 p-2.5 sm:flex-row sm:items-center sm:justify-between"><span className="text-[11px] leading-relaxed text-muted-foreground sm:text-xs">{status} · {scanned} markets checked</span><Button className="min-h-10 w-full sm:w-auto" size="sm" variant="outline" disabled={running} onClick={()=>setRefresh(v=>v+1)}>Rescan markets</Button></div>
@@ -110,14 +110,14 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
   <p className="text-[10px] leading-relaxed text-muted-foreground">Runs in this open app using its authenticated Deriv connection. It pauses when this page is hidden, closed, disconnected, or refreshed. It cannot trade while Chrome is closed.</p>
   <div className="grid grid-cols-2 gap-2">
    <label className="text-[11px] text-muted-foreground">Stake ({currency})<input aria-label="Auto trade stake" type="number" min="0.35" step="0.01" value={autoStake} onChange={e=>setAutoStake(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3 text-sm text-foreground"/></label>
-   <label className="text-[11px] text-muted-foreground">Duration (ticks)<input aria-label="Auto trade duration" type="number" min="1" max="10" step="1" value={duration} readOnly className="mt-1 min-h-11 w-full rounded-lg border bg-muted px-3 text-sm text-foreground"/></label>
+   <label className="text-[11px] text-muted-foreground">Duration (ticks)<input aria-label="Auto trade duration" type="number" min="1" max="10" step="1" value={autoDuration} onChange={e=>setAutoDuration(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3 text-sm text-foreground"/></label>
    <label className="text-[11px] text-muted-foreground">Session stop-loss ({currency})<input aria-label="Auto session stop loss" type="number" min="0.01" step="0.01" value={maxSessionLoss} onChange={e=>setMaxSessionLoss(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3 text-sm text-foreground"/></label>
    <label className="text-[11px] text-muted-foreground">Session take-profit ({currency})<input aria-label="Auto session take profit" type="number" min="0.01" step="0.01" value={sessionProfitTarget} onChange={e=>setSessionProfitTarget(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3 text-sm text-foreground"/></label>
   </div>
-  <div className="rounded-lg bg-muted/60 p-2 text-xs">Session P/L: <strong>{sessionStartBalance===null?'—':(effectiveBalance-sessionStartBalance).toFixed(2)+' '+currency}</strong> · Open exposure: {Number(openPositionExposure||0).toFixed(2)} {currency}</div>
+  <div className="rounded-lg bg-muted/60 p-2 text-xs">Session P/L: <strong>{sessionStartBalance===null?'—':(Number(accountBalance)-sessionStartBalance).toFixed(2)+' '+currency}</strong> · Open exposure: {Number(openPositionExposure||0).toFixed(2)} {currency}</div>
   <div className="text-xs text-muted-foreground">{executionStatus}</div>
   <div className="grid grid-cols-2 gap-2">
-   <Button className="min-h-11 w-full font-bold" disabled={autoTradeEnabled||!canDemoAutoTrade||!onExecuteCandidate||!Number.isFinite(Number(autoStake))||Number(autoStake)<0.35||Number(autoStake)>Math.max(0,Number(accountBalance)||0)||Number(maxSessionLoss)<=0||Number(sessionProfitTarget)<=0||duration<1||duration>10} onClick={()=>{onArmDemoExecution?.();setSessionStartBalance(effectiveBalance);setAutoTradeEnabled(true);setAutoPick(true);setAutoStatus('AUTO ROTATION RUNNING · demo only');setExecutionStatus('ARMED · waiting for a qualified candidate');}}>START DEMO AUTO</Button>
+   <Button className="min-h-11 w-full font-bold" disabled={autoTradeEnabled||!canDemoAutoTrade||!onExecuteCandidate||!Number.isFinite(Number(autoStake))||Number(autoStake)<0.35||Number(autoStake)>Math.max(0,Number(accountBalance)||0)||Number(maxSessionLoss)<=0||Number(sessionProfitTarget)<=0||Number(autoDuration)<1||Number(autoDuration)>10} onClick={()=>{onArmDemoExecution?.();setSessionStartBalance(Number(accountBalance));setAutoTradeEnabled(true);setAutoPick(true);setAutoStatus('AUTO ROTATION RUNNING · demo only');setExecutionStatus('ARMED · waiting for a qualified candidate');}}>START DEMO AUTO</Button>
    <Button variant="destructive" className="min-h-11 w-full font-bold" disabled={!autoTradeEnabled&&!autoPick} onClick={()=>{onStopDemoExecution?.();setAutoTradeEnabled(false);setAutoPick(false);setExecutionStatus('STOPPED · no further purchases will be sent');setAutoStatus('AUTO PICK STOPPED');}}>STOP AUTO</Button>
   </div>
   <p className="text-[10px] leading-relaxed text-muted-foreground">Demo account only. One open position and a 15-second cooldown are enforced by the execution hook. TP/SL use the account balance change observed by this page; an open contract is allowed to settle before another purchase. Martingale is not enabled in this Netlify-only browser mode. Historical scanner rates are not a future win-rate guarantee.</p>

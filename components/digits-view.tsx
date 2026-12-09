@@ -374,7 +374,7 @@ export function DigitsView({
         headerEl
       )}
 
-      {!editMode && isMobile && !isLoading && !appConfig && (
+      {!editMode && isMobile && !isLoading && (
         <nav aria-label="Main mobile navigation" className="sticky top-0 z-[80] border-y border-border bg-background/95 px-2 py-2 shadow-sm backdrop-blur">
           <div className="mx-auto mb-2 grid max-w-lg grid-cols-2 gap-2 rounded-xl bg-muted p-1">
             <button type="button" onClick={() => { setTradeMode('manual'); jumpToMobileSection('trade'); }}
@@ -414,7 +414,7 @@ export function DigitsView({
         isMobile ? (
           /* No-code mobile layout: a single, reorderable column of blocks. */
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-            <div className="mx-auto flex w-full max-w-md flex-col gap-3 px-3 py-3">
+            <div id="mobile-trade-section" className="mx-auto flex w-full max-w-md scroll-mt-24 flex-col gap-3 px-3 py-3">
               {!isLoading && (
                 <PredictionEnginePanel
                   prices={prices}

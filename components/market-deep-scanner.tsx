@@ -28,8 +28,8 @@ function analyse(s:ActiveSymbol,prices:number[]):Row|null{
  const score=Math.max(0,Math.min(100,edge*250));
  return {symbol,name,ticks:prices.length,contract:chosen.contract,barrier:chosen.barrier,p:observed,base:chosen.base,recent:observed,lower,score};
 }
-export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='1',duration=1}:{symbols:ActiveSymbol[];onSelectMarket:(symbol:string)=>void;currency?:string;stake?:string;duration?:number}){
- const [rows,setRows]=useState<Row[]>([]),[status,setStatus]=useState('Waiting for market list'),[scanned,setScanned]=useState(0),[running,setRunning]=useState(false),[refresh,setRefresh]=useState(0),[autoPick,setAutoPick]=useState(false),[autoStatus,setAutoStatus]=useState('AUTO PICK OFF');
+export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='1',duration=1,canDemoAutoTrade=false,onExecuteCandidate}:{symbols:ActiveSymbol[];onSelectMarket:(symbol:string)=>void;currency?:string;stake?:string;duration?:number;canDemoAutoTrade?:boolean;onExecuteCandidate?:(candidate:Row,stake:string,duration:number,currency:string)=>Promise<unknown>}){
+ const [rows,setRows]=useState<Row[]>([]),[status,setStatus]=useState('Waiting for market list'),[scanned,setScanned]=useState(0),[running,setRunning]=useState(false),[refresh,setRefresh]=useState(0),[autoPick,setAutoPick]=useState(false),[autoStatus,setAutoStatus]=useState('AUTO PICK OFF'),[autoTradeEnabled,setAutoTradeEnabled]=useState(false),[executionStatus,setExecutionStatus]=useState('DEMO AUTO-TRADE OFF');
  useEffect(()=>{
   if(!symbols.length)return;let cancelled=false;const ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');const histories=new Map<number,ActiveSymbol>(),quotes=new Map<number,Row>();let id=100,timer:ReturnType<typeof setTimeout>;
   const finish=()=>{if(!cancelled){setRunning(false);setStatus('Scan complete · payout-adjusted research ranking');}};
@@ -53,10 +53,19 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
   const pool=[...qualified].sort((a,b)=>(b.ev??-Infinity)-(a.ev??-Infinity)).slice(0,3);
   const chosen=pool[Math.floor(Math.random()*pool.length)];
   onSelectMarket(chosen.symbol);
+  if(autoTradeEnabled){
+   if(!canDemoAutoTrade){setExecutionStatus('BLOCKED · authenticated demo account required');}
+   else if(onExecuteCandidate){
+    setExecutionStatus('REQUESTING FRESH AUTHENTICATED PROPOSAL · '+chosen.name);
+    void onExecuteCandidate(chosen,stake,duration,currency)
+     .then((result:any)=>setExecutionStatus('DEMO CONTRACT BOUGHT · #'+result.contractId+' · '+result.symbol+' '+result.contract))
+     .catch((error:unknown)=>setExecutionStatus('WAIT / BLOCKED · '+(error instanceof Error?error.message:'Execution failed')));
+   }
+  }
   setAutoStatus('SELECTED '+chosen.name+' · '+chosen.contract+' · '+(chosen.ev??0).toFixed(2)+' '+currency+' estimated EV');
   const timer=setTimeout(()=>setRefresh(v=>v+1),20000);
   return()=>clearTimeout(timer);
- },[autoPick,qualified,onSelectMarket,currency]);
+ },[autoPick,autoTradeEnabled,qualified,onSelectMarket,currency,canDemoAutoTrade,onExecuteCandidate,stake,duration]);
 
  return <Card className="mt-4 border-primary/40"><CardHeader className="pb-2"><CardTitle className="flex items-center justify-between text-base"><span>MARKET DEEP SCANNER</span><span className="text-[10px] rounded-full border px-2 py-1">{running?'SCANNING':'RESEARCH'}</span></CardTitle><p className="text-xs text-muted-foreground">Chronological holdout test · 95% confidence floor · live proposal payout check · {currency}</p></CardHeader><CardContent className="space-y-3">
  <div className="flex items-center justify-between gap-2"><span className="text-xs">{status} · {scanned} markets checked</span><Button size="sm" variant="outline" disabled={running} onClick={()=>setRefresh(v=>v+1)}>Rescan markets</Button></div>

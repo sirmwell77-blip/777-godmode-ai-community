@@ -363,6 +363,7 @@ export function DigitsView({
               {!isLoading && (
                 <PredictionEnginePanel
                   prices={prices}
+                  currentEpoch={currentTick?.epoch ?? null}
                   pipSize={pipSize}
                   symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
                   contractMode={contractMode}
@@ -409,6 +410,7 @@ export function DigitsView({
                     {renderConfigurable(MARKET_COLUMN_KEYS, false)}
                     <PredictionEnginePanel
                       prices={prices}
+                  currentEpoch={currentTick?.epoch ?? null}
                       pipSize={pipSize}
                       symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
                       contractMode={contractMode}
@@ -481,6 +483,7 @@ export function DigitsView({
 
                     <PredictionEnginePanel
                       prices={prices}
+                  currentEpoch={currentTick?.epoch ?? null}
                       pipSize={pipSize}
                       symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
                       contractMode={contractMode}
@@ -556,6 +559,7 @@ export function DigitsView({
                   )}
                   <PredictionEnginePanel
                     prices={prices}
+                  currentEpoch={currentTick?.epoch ?? null}
                     pipSize={pipSize}
                     symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
                     contractMode={contractMode}

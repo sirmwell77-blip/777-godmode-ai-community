@@ -12,6 +12,7 @@ import { useDerivWSContext } from '@/components/custom/deriv-ws-provider';
 import { useLogoSrc } from '@/components/custom/logo-src-provider';
 import { DigitsView } from './digits-view';
 import type { DigitsAppConfig } from '../lib/app-config';
+import type { AutoTradeCandidate } from '@/hooks/use-demo-auto-execution';
 
 export function LiveDigits({
   appConfig,
@@ -45,6 +46,7 @@ export function LiveDigits({
     isConnected,
     isExhausted,
     isAuthenticated: !!auth.wsUrl,
+    accountType: activeAccount?.account_type,
     onAuthWSFailed: logout,
   });
 
@@ -89,6 +91,8 @@ export function LiveDigits({
       buyResult={trading.buyResult}
       buyError={trading.buyError}
       clearBuyResult={trading.clearBuyResult}
+      executeDemoCandidate={trading.executeDemoCandidate}
+      canDemoAutoTrade={authState === 'authenticated' && activeAccount?.account_type === 'demo'}
       appConfig={appConfig}
       editMode={editMode}
       onSelect={onSelect}

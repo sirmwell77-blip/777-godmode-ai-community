@@ -32,19 +32,19 @@ def init_db():
         refresh_token_enc TEXT,token_expires_at BIGINT NOT NULL DEFAULT 0,token_hash TEXT NOT NULL,
         engine_key_hash TEXT NOT NULL DEFAULT '',updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
       "ALTER TABLE deriv_auto_accounts ADD COLUMN IF NOT EXISTS engine_key_hash TEXT NOT NULL DEFAULT ''",
-      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS martingale_enabled BOOLEAN NOT NULL DEFAULT FALSE",
-      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS martingale_multiplier NUMERIC NOT NULL DEFAULT 1.5",
-      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS martingale_max_steps INTEGER NOT NULL DEFAULT 2",
-      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS loss_streak INTEGER NOT NULL DEFAULT 0",
-      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS next_stake NUMERIC NOT NULL DEFAULT 1",
       """CREATE TABLE IF NOT EXISTS auto_sessions(
         account_id TEXT PRIMARY KEY REFERENCES deriv_auto_accounts(account_id) ON DELETE CASCADE,
         state TEXT NOT NULL,stake NUMERIC NOT NULL,stop_loss NUMERIC NOT NULL,take_profit NUMERIC NOT NULL,
         duration INTEGER NOT NULL,start_balance NUMERIC NOT NULL,realized_pnl NUMERIC NOT NULL DEFAULT 0,
         martingale_enabled BOOLEAN NOT NULL DEFAULT FALSE,martingale_multiplier NUMERIC NOT NULL DEFAULT 1.5,
-        martingale_max_steps INTEGER NOT NULL DEFAULT 2,loss_streak INTEGER NOT NULL DEFAULT 0,next_stake NUMERIC NOT NULL DEFAULT 1,
+        martingale_max_steps INTEGER NOT NULL DEFAULT 2,loss_streak INTEGER NOT NULL DEFAULT 0,next_stake NUMERIC NOT NULL DEFAULT 0,
         open_contract_id BIGINT,last_symbol TEXT,last_contract TEXT,last_message TEXT,
         started_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS martingale_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS martingale_multiplier NUMERIC NOT NULL DEFAULT 1.5",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS martingale_max_steps INTEGER NOT NULL DEFAULT 2",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS loss_streak INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS next_stake NUMERIC NOT NULL DEFAULT 0",
       """CREATE TABLE IF NOT EXISTS auto_trades(
         id BIGSERIAL PRIMARY KEY,account_id TEXT NOT NULL REFERENCES deriv_auto_accounts(account_id),
         contract_id BIGINT UNIQUE NOT NULL,symbol TEXT NOT NULL,contract_type TEXT NOT NULL,stake NUMERIC NOT NULL,
@@ -309,7 +309,11 @@ async def run_session(aid):
                 return
             if not candidate:
                 update_session(aid,last_message="NO TRADE · no market passed the 95% confidence and payout gates.");await asyncio.sleep(20);continue
-            q=await sock.call({"proposal":1,"amount":float(s["next_stake"] or s["stake"]),"basis":"stake","contract_type":candidate["contract"],"currency":str(a["currency"]),"duration":int(s["duration"]),"duration_unit":"t","underlying_symbol":candidate["symbol"],**({"barrier":candidate["barrier"]} if candidate["barrier"]!="—" else {})})
+            trade_stake=float(s["next_stake"] or s["stake"])
+            if trade_stake>float(a["balance"]):
+                update_session(aid,state="STOPPED",last_message="STOPPED · next Martingale stake exceeds the last verified demo balance.")
+                return
+            q=await sock.call({"proposal":1,"amount":trade_stake,"basis":"stake","contract_type":candidate["contract"],"currency":str(a["currency"]),"duration":int(s["duration"]),"duration_unit":"t","underlying_symbol":candidate["symbol"],**({"barrier":candidate["barrier"]} if candidate["barrier"]!="—" else {})})
             p=q.get("proposal",{});ask=float(p.get("ask_price",0));pay=float(p.get("payout",0))
             if not p.get("id") or ask<=0 or pay<=0 or candidate["lower"]<=ask/pay or candidate["p"]*pay-ask<=0:
                 update_session(aid,last_message="NO TRADE · fresh proposal failed validation.");await asyncio.sleep(5);continue

@@ -38,7 +38,7 @@ export function PersistentAutoTrade({accountId,accountType,balance,currency}:{ac
     if(!auth?.access_token)throw new Error('Your Deriv login has expired. Log in again.');
     if(accountType!=='demo')throw new Error('Select a DEMO account. Real-account execution is disabled.');
     if(!ENGINE_URL)throw new Error('Add NEXT_PUBLIC_AUTO_ENGINE_URL to the Netlify site environment.');
-    const res=await fetch(ENGINE_URL+'/api/connect',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.access_token},body:JSON.stringify({account_id:accountId,refresh_token:auth.refresh_token,expires_at:auth.expires_at||0})});
+    const res=await fetch(ENGINE_URL+'/api/connect',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.access_token},body:JSON.stringify({account_id:accountId,refresh_token:auth.refresh_token,expires_at:auth.expires_at||0,scope:auth.scope||""})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok)throw new Error(data.detail||'Could not connect the persistent engine.');
     if(!data.engine_key)throw new Error('Engine did not return a secure session key.');
@@ -77,7 +77,7 @@ export function PersistentAutoTrade({accountId,accountType,balance,currency}:{ac
     }catch(e){setError(e instanceof Error?e.message:'Start failed');}
     finally{setBusy(false);}
   };
-  const stop=async()=>{
+  const reconnect=async()=>{setBusy(true);setError("");try{await connect();await refreshStatus();}catch(e){setError(e instanceof Error?e.message:"Reconnect failed");}finally{setBusy(false);}};\n  const stop=async()=>{
     setBusy(true);setError('');
     try{const data=await request('/api/session/stop','POST',{});setStatus({...status,state:data.state,message:data.message});}
     catch(e){setError(e instanceof Error?e.message:'Stop failed');}

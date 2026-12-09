@@ -48,7 +48,7 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
  const qualified=useMemo(()=>rows.filter(r=>r.ev!==undefined&&r.ev>0&&r.breakEven!==undefined&&r.lower>r.breakEven),[rows]);
  useEffect(()=>{
   if(!autoPick)return;
-  if(!qualified.length){setAutoStatus('WAITING · no candidate passed confidence and payout checks');return;}
+  if(!qualified.length){setAutoStatus('WAITING · no candidate passed confidence and payout checks');const retry=setTimeout(()=>setRefresh(v=>v+1),20000);return()=>clearTimeout(retry);}
   // Randomise only among the strongest qualifying candidates, never across all markets.
   const pool=[...qualified].sort((a,b)=>(b.ev??-Infinity)-(a.ev??-Infinity)).slice(0,3);
   const chosen=pool[Math.floor(Math.random()*pool.length)];

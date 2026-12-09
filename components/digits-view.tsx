@@ -389,7 +389,7 @@ export function DigitsView({
             ))}
           </div>
         </nav>
-      )
+      )}
 
       {!editMode && !isLoading && symbols.length > 0 && (
         <div id="mobile-scanner-section" className="mx-auto w-full max-w-5xl scroll-mt-20 px-3 pt-3 sm:px-4">

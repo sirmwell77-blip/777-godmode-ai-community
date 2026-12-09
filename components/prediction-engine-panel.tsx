@@ -204,7 +204,13 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
     const hits = rows.filter((row) => row.predicted === row.actual).length;
     return { label: `${(bin + 1) * 10}–${(bin + 2) * 10}%`, count: rows.length, observed: rows.length ? hits / rows.length * 100 : null };
   });
-  const sameContract = records.filter((row) => row.contractMode === contractMode && row.barrier === selectedDigit);
+  // Even/Odd contracts do not use a digit barrier. Pool their history across
+  // all selected digits so changing the decorative digit selector cannot split
+  // an otherwise identical contract sample into misleading tiny groups.
+  const sameContract = records.filter((row) =>
+    row.contractMode === contractMode &&
+    (contractMode === 'DIGITEVEN' || contractMode === 'DIGITODD' || row.barrier === selectedDigit)
+  );
   const windows = [100, 500, 1000].map((size) => ({ size, ...rollingStats(sameContract, size) }));
   const latest = windows[0];
   const priced = latest.scored;
@@ -292,9 +298,9 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
           <h3 className="text-sm font-semibold">Rolling contract results · {contractMode} · barrier {selectedDigit}</h3>
           <div className="grid grid-cols-3 gap-1 text-center">
             {windows.map((item) => <div key={item.size} className="rounded border p-2">
-              <div className="text-xs text-muted-foreground">Last {item.size}</div>
+              <div className="text-xs text-muted-foreground">Up to {item.size}</div>
               <div className="text-sm font-semibold">{item.hitRate === null ? '—' : `${item.hitRate.toFixed(1)}%`}</div>
-              <div className="text-[10px] text-muted-foreground">{item.scored} priced</div>
+              <div className="text-[10px] text-muted-foreground">{item.count} records · {item.scored} priced</div>
               <div className={item.net > 0 ? 'text-xs text-emerald-600' : 'text-xs text-muted-foreground'}>Net {item.net >= 0 ? '+' : ''}{item.net.toFixed(2)} USD</div>
             </div>)}
           </div>

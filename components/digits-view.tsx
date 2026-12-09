@@ -697,8 +697,6 @@ export function DigitsView({
         </div>
       )}
 
-}
-
       <LoginPromptDialog
         open={showLoginPrompt}
         onOpenChange={setShowLoginPrompt}

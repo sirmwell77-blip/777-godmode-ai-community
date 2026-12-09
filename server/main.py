@@ -272,7 +272,10 @@ async def run_session(aid):
         try:
             sock=await auth_socket(aid,a)
             if s["open_contract_id"]:
-                await monitor(sock,aid,int(s["open_contract_id"]));continue
+                await monitor(sock,aid,int(s["open_contract_id"]))
+                current=session_row(aid)
+                if current and current["state"]=="RUNNING": await asyncio.sleep(15)
+                continue
             if s["state"]=="STOPPING":update_session(aid,state="STOPPED",last_message="Stopped; no open contract remained.");return
             candidate=await scan(sock,int(s["duration"]),str(a["currency"]))
             current=session_row(aid)
@@ -295,6 +298,8 @@ async def run_session(aid):
                 c.execute("INSERT INTO auto_trades(account_id,contract_id,symbol,contract_type,stake,payout,status) VALUES(%s,%s,%s,%s,%s,%s,'OPEN') ON CONFLICT(contract_id) DO NOTHING",(aid,cid,candidate["symbol"],candidate["contract"],float(s["stake"]),pay));c.commit()
             update_session(aid,open_contract_id=cid,last_symbol=candidate["symbol"],last_contract=candidate["contract"],last_message=f"DEMO CONTRACT OPEN · #{cid} · {candidate['symbol']} {candidate['contract']}")
             await monitor(sock,aid,cid)
+            current=session_row(aid)
+            if current and current["state"]=="RUNNING": await asyncio.sleep(15)
         except asyncio.CancelledError:raise
         except Exception as e:
             update_session(aid,state="PAUSED",last_message=f"SAFE PAUSE · {str(e)[:150]} · reconnect demo account and resume.");return

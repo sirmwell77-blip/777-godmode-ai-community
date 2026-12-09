@@ -16,6 +16,7 @@ import { formatAmount } from '@/lib/locale-format';
 import { CurrentTickDisplay } from './current-tick-display';
 import { DigitStatsBar } from './digit-stats-bar';
 import { PredictionEnginePanel } from './prediction-engine-panel';
+import { MarketDeepScanner } from './market-deep-scanner';
 import { TradeControls } from './trade-controls';
 import { ConfigurableDigitsControls, ConfigurableBuyButton } from './configurable-digits-controls';
 import { TradeTypeChips } from '@/components/custom/trade-type-chips';
@@ -353,6 +354,12 @@ export function DigitsView({
         </div>
       ) : (
         headerEl
+      )}
+
+      {!editMode && !isLoading && symbols.length > 0 && (
+        <div className="mx-auto w-full max-w-5xl px-3 pt-3 sm:px-4">
+          <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} />
+        </div>
       )}
 
       {appConfig ? (

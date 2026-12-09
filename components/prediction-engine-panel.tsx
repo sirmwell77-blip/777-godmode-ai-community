@@ -159,6 +159,7 @@ function RiskManager({ baseStake, askPrice, payout, latestSettlement }: { baseSt
   const halted = (sl > 0 && sessionNet <= -sl) || (tp > 0 && sessionNet >= tp) || step > steps || (step > 0 && proposedStake >= baseStake * cap);
   const quoteReady = askPrice !== null && payout !== null && askPrice > 0 && payout > 0;
   useEffect(() => {
+    if (halted) { setContinuous(false); return; }
     if (!continuous || !latestSettlement || latestSettlement.settledEpoch <= lastProcessedEpoch) return;
     if (latestSettlement.askPrice === null || latestSettlement.payout === null) {
       setLastProcessedEpoch(latestSettlement.settledEpoch);
@@ -173,7 +174,7 @@ function RiskManager({ baseStake, askPrice, payout, latestSettlement }: { baseSt
     setRounds(v => v + 1);
     setStep(won ? 0 : step + 1);
     setLastProcessedEpoch(latestSettlement.settledEpoch);
-  }, [continuous, latestSettlement, lastProcessedEpoch, factor, step, cap]);
+  }, [continuous, latestSettlement, lastProcessedEpoch, factor, step, cap, halted]);
   const settle = (won: boolean) => {
     if (!quoteReady || halted) return;
     const delta = won ? (payout! - askPrice!) * (proposedStake / askPrice!) : -proposedStake;

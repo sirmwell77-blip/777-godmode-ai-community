@@ -119,12 +119,23 @@ async def connect(body:Connect,authorization:str|None=Header(default=None)):
 @app.post("/api/session/start")
 async def start(body:Start,x_deriv_account:str|None=Header(default=None),authorization:str|None=Header(default=None)):
     if not x_deriv_account:raise HTTPException(400,"X-Deriv-Account required.")
-    a=require_account(x_deriv_account,authorization); balance=float(a["balance"])
-    if body.stake>balance:raise HTTPException(400,"Stake exceeds connected demo balance.")
-    if body.stop_loss>balance*5 or body.take_profit>balance*5:raise HTTPException(400,"Session limits exceed safety range.")
+    a=require_account(x_deriv_account,authorization)
+    try:
+        verified=await verify_account(decrypt(a["access_token_enc"]),x_deriv_account)
+    except HTTPException:
+        raise
+    balance=float(verified.get("balance",0) or 0)
     with pool.connection() as c:
-        old=c.execute("SELECT state FROM auto_sessions WHERE account_id=%s",(x_deriv_account,)).fetchone()
+        c.execute("UPDATE deriv_auto_accounts SET balance=%s,currency=%s,updated_at=now() WHERE account_id=%s",(balance,str(verified.get("currency",a["currency"])),x_deriv_account))
+        old=c.execute("SELECT state,open_contract_id FROM auto_sessions WHERE account_id=%s",(x_deriv_account,)).fetchone()
         if old and old["state"] in ("RUNNING","STOPPING"):raise HTTPException(409,"Session already running.")
+        if old and old["open_contract_id"]:
+            c.execute("UPDATE auto_sessions SET state='RUNNING',last_message='Resuming monitoring of existing open contract.',updated_at=now() WHERE account_id=%s",(x_deriv_account,))
+            c.commit()
+            ensure_engine(x_deriv_account)
+            return {"state":"RUNNING","message":"Resuming the existing open contract. Original risk limits are preserved."}
+        if body.stake>balance:raise HTTPException(400,"Stake exceeds latest Deriv demo balance.")
+        if body.stop_loss>balance*5 or body.take_profit>balance*5:raise HTTPException(400,"Session limits exceed safety range.")
         c.execute("""INSERT INTO auto_sessions(account_id,state,stake,stop_loss,take_profit,duration,start_balance,realized_pnl,open_contract_id,last_message)
         VALUES(%s,'RUNNING',%s,%s,%s,%s,%s,0,NULL,'Started from dashboard')
         ON CONFLICT(account_id) DO UPDATE SET state='RUNNING',stake=EXCLUDED.stake,stop_loss=EXCLUDED.stop_loss,take_profit=EXCLUDED.take_profit,

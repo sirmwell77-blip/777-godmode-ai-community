@@ -93,7 +93,7 @@ export function LiveDigits({
       executeDemoCandidate={trading.executeDemoCandidate}
       armDemoAutoExecution={trading.armDemoAutoExecution}
       stopDemoAutoExecution={trading.stopDemoAutoExecution}
-      openPositionExposure={trading.openPositions.reduce((sum, position) => sum + Number(position.buy_price || 0), 0)}
+      openPositionExposure={trading.openPositions.reduce((sum, position) => sum + (position.status === 'open' && !position.is_sold && !position.is_expired ? Number(position.buy_price || 0) : 0), 0)}
       canDemoAutoTrade={authState === 'authenticated' && activeAccount?.account_type === 'demo'}
       appConfig={appConfig}
       editMode={editMode}

@@ -21,13 +21,16 @@ export function useDemoAutoExecution(
 ) {
   const inFlight = useRef(false);
   const lastBuyAt = useRef(0);
-
-  return useCallback(async (
+  const stopped = useRef(true);
+  const arm = useCallback(() => { stopped.current = false; }, []);
+  const stop = useCallback(() => { stopped.current = true; }, []);
+  const execute = useCallback(async (
     candidate: AutoTradeCandidate,
     stakeValue: string,
     durationValue: number,
     currency: string
   ) => {
+    if (stopped.current) throw new Error('Auto-trading is stopped. Press START DEMO AUTO-TRADE to arm it.');
     if (!ws || !isConnected || !isAuthenticated) throw new Error('Connect and authenticate a Deriv account first.');
     if (accountType !== 'demo') throw new Error('Automatic execution is demo-account only. Switch to a demo account.');
     if (openPositionCount > 0) throw new Error('One-position limit: waiting for the current contract to settle.');
@@ -57,6 +60,7 @@ export function useDemoAutoExecution(
         underlying_symbol: candidate.symbol,
         ...(candidate.barrier !== '—' ? { barrier: candidate.barrier } : {}),
       });
+      if (stopped.current) throw new Error('STOP pressed before the purchase request. No order was sent.');
       const proposal = proposalResponse.proposal;
       if (!proposal?.id || !(Number(proposal.ask_price) > 0)) {
         throw new Error('Deriv did not return a valid fresh proposal. No order was placed.');
@@ -79,4 +83,5 @@ export function useDemoAutoExecution(
       inFlight.current = false;
     }
   }, [ws, isConnected, isAuthenticated, accountType, openPositionCount]);
+  return { execute, arm, stop };
 }

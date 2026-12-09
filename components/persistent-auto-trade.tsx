@@ -109,7 +109,8 @@ export function PersistentAutoTrade({accountId,accountType,balance,currency}:{ac
       {status.last_symbol&&<div className="text-xs">Current / last market: <strong>{status.last_symbol} · {status.last_contract}</strong></div>}
       {status.message&&<div className="rounded-lg border p-2 text-xs">{status.message}</div>}
       {error&&<div role="alert" className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-600">{error}</div>}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <Button variant="outline" className="min-h-11 w-full text-xs" disabled={busy||!ENGINE_URL||accountType!=='demo'} onClick={reconnect}>RECONNECT DERIV</Button>
         <Button className="min-h-11 w-full font-bold" disabled={busy||running||!ENGINE_URL||accountType!=='demo'||!(Number(stake)>0&&Number(stake)<=Number(balance))||!(Number(stopLoss)>0)||!(Number(takeProfit)>0)||!(Number(duration)>=1&&Number(duration)<=10)} onClick={start}>{busy?'PLEASE WAIT':'START PERSISTENT AUTO'}</Button>
         <Button variant="destructive" className="min-h-11 w-full font-bold" disabled={busy||!running} onClick={stop}>STOP ENGINE</Button>
       </div>

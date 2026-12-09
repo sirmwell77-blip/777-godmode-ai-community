@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
 import { getLastDigit } from '@/lib/digit-stats';
 import type { ContractMode, ProposalInfo } from '@/lib/types';
 
@@ -115,6 +118,80 @@ function rollingStats(rows: RecordRow[], size: number) {
     return sum + (won ? row.payout! - row.askPrice! : -row.askPrice!);
   }, 0);
   return { count: sample.length, scored: scored.length, hitRate: scored.length ? wins / scored.length * 100 : null, net };
+}
+
+
+function RiskManager({ baseStake, askPrice, payout }: { baseStake: number; askPrice: number | null; payout: number | null }) {
+  const [stopLoss, setStopLoss] = useState('10');
+  const [takeProfit, setTakeProfit] = useState('10');
+  const [multiplier, setMultiplier] = useState('1.5');
+  const [maxSteps, setMaxSteps] = useState('2');
+  const [maxStake, setMaxStake] = useState('5');
+  const [sessionNet, setSessionNet] = useState(0);
+  const [step, setStep] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('777-godmode-risk-v1');
+      if (saved) {
+        const v = JSON.parse(saved);
+        if (typeof v.stopLoss === 'string') setStopLoss(v.stopLoss);
+        if (typeof v.takeProfit === 'string') setTakeProfit(v.takeProfit);
+        if (typeof v.multiplier === 'string') setMultiplier(v.multiplier);
+        if (typeof v.maxSteps === 'string') setMaxSteps(v.maxSteps);
+        if (typeof v.maxStake === 'string') setMaxStake(v.maxStake);
+        if (typeof v.sessionNet === 'number') setSessionNet(v.sessionNet);
+        if (typeof v.step === 'number') setStep(v.step);
+      }
+    } catch {}
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    localStorage.setItem('777-godmode-risk-v1', JSON.stringify({ stopLoss, takeProfit, multiplier, maxSteps, maxStake, sessionNet, step }));
+  }, [loaded, stopLoss, takeProfit, multiplier, maxSteps, maxStake, sessionNet, step]);
+  const sl = Math.max(0, Number(stopLoss) || 0);
+  const tp = Math.max(0, Number(takeProfit) || 0);
+  const factor = Math.max(1, Math.min(3, Number(multiplier) || 1));
+  const steps = Math.max(0, Math.min(5, Math.floor(Number(maxSteps) || 0)));
+  const cap = Math.max(1, Number(maxStake) || 1);
+  const proposedStake = baseStake > 0 ? Math.min(baseStake * Math.pow(factor, step), baseStake * cap) : 0;
+  const halted = (sl > 0 && sessionNet <= -sl) || (tp > 0 && sessionNet >= tp) || step > steps || (step > 0 && proposedStake >= baseStake * cap);
+  const quoteReady = askPrice !== null && payout !== null && askPrice > 0 && payout > 0;
+  const settle = (won: boolean) => {
+    if (!quoteReady || halted) return;
+    const delta = won ? (payout! - askPrice!) * (proposedStake / askPrice!) : -proposedStake;
+    setSessionNet((v) => v + delta);
+    setStep(won ? 0 : step + 1);
+  };
+  return (
+    <section className="rounded-lg border p-3 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-bold">SESSION RISK · MARTINGALE PLANNER</h3>
+        <span className="text-[10px] rounded-full border px-2 py-1 text-muted-foreground">MANUAL LOG</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1"><Label className="text-xs">Stop Loss (USD)</Label><Input type="number" min="0" step="0.01" value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></div>
+        <div className="space-y-1"><Label className="text-xs">Take Profit (USD)</Label><Input type="number" min="0" step="0.01" value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></div>
+        <div className="space-y-1"><Label className="text-xs">Martingale multiplier</Label><Input type="number" min="1" max="3" step="0.1" value={multiplier} onChange={e => setMultiplier(e.target.value)} /></div>
+        <div className="space-y-1"><Label className="text-xs">Maximum recovery steps</Label><Input type="number" min="0" max="5" step="1" value={maxSteps} onChange={e => setMaxSteps(e.target.value)} /></div>
+        <div className="space-y-1 col-span-2"><Label className="text-xs">Stake cap (× base stake)</Label><Input type="number" min="1" max="20" step="1" value={maxStake} onChange={e => setMaxStake(e.target.value)} /></div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-xs">
+        <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Session P/L (manually logged)</div><strong className={sessionNet >= 0 ? 'text-emerald-600' : 'text-rose-500'}>{sessionNet >= 0 ? '+' : ''}{sessionNet.toFixed(2)} USD</strong></div>
+        <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Next planned stake</div><strong>{proposedStake.toFixed(2)} USD</strong><div className="text-muted-foreground">Recovery step {step}/{steps}</div></div>
+      </div>
+      <div className={halted ? 'rounded-md border border-rose-500 p-2 text-xs font-semibold text-rose-500' : 'rounded-md border p-2 text-xs'}>
+        {halted ? 'RISK LIMIT REACHED — STOP THE SESSION. Reset only after reviewing results.' : 'Risk limits active. Stop Loss and Take Profit are session thresholds; stake plan is advisory.'}
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" className="flex-1" disabled={!quoteReady || halted} onClick={() => settle(false)}>Log settled loss</Button>
+        <Button size="sm" variant="outline" className="flex-1" disabled={!quoteReady || halted} onClick={() => settle(true)}>Log settled win</Button>
+      </div>
+      <Button size="sm" variant="ghost" className="w-full" onClick={() => { setSessionNet(0); setStep(0); }}>Reset session log</Button>
+      <p className="text-[10px] leading-relaxed text-muted-foreground">Manual logging only: the app does not read settlement outcomes here, block the Deriv Buy control, or execute recovery stakes. The win estimate uses the current proposal payout-to-ask ratio. Martingale can multiply losses quickly; the hard step and stake caps are deliberate. Keep multiplier at 1 to disable progression.</p>
+    </section>
+  );
 }
 
 export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, selectedDigit, currentEpoch, proposal, duration }: Props) {
@@ -283,6 +360,7 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
           <div className="rounded-md border p-2"><div className="text-lg font-semibold">{frequencyBrier === null ? '—' : frequencyBrier.toFixed(3)}</div><div className="text-[10px] text-muted-foreground">Frequency Brier</div></div>
           <div className="rounded-md border p-2"><div className="text-lg font-semibold">{UNIFORM_BRIER.toFixed(3)}</div><div className="text-[10px] text-muted-foreground">Uniform baseline</div></div>
         </div>
+        <RiskManager baseStake={Number(proposal?.askPrice ?? 0)} askPrice={ask} payout={payout} />
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Probability calibration</h3>
           <div className="grid grid-cols-5 gap-1 text-center">

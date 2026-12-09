@@ -275,12 +275,20 @@ async def run_session(aid):
                 await monitor(sock,aid,int(s["open_contract_id"]));continue
             if s["state"]=="STOPPING":update_session(aid,state="STOPPED",last_message="Stopped; no open contract remained.");return
             candidate=await scan(sock,int(s["duration"]),str(a["currency"]))
+            current=session_row(aid)
+            if not current or current["state"]!="RUNNING":
+                if current and current["state"]=="STOPPING": update_session(aid,state="STOPPED",last_message="Stopped before the next purchase.")
+                return
             if not candidate:
                 update_session(aid,last_message="NO TRADE · no market passed the 95% confidence and payout gates.");await asyncio.sleep(20);continue
             q=await sock.call({"proposal":1,"amount":float(s["stake"]),"basis":"stake","contract_type":candidate["contract"],"currency":str(a["currency"]),"duration":int(s["duration"]),"duration_unit":"t","underlying_symbol":candidate["symbol"],**({"barrier":candidate["barrier"]} if candidate["barrier"]!="—" else {})})
             p=q.get("proposal",{});ask=float(p.get("ask_price",0));pay=float(p.get("payout",0))
             if not p.get("id") or ask<=0 or pay<=0 or candidate["lower"]<=ask/pay or candidate["p"]*pay-ask<=0:
                 update_session(aid,last_message="NO TRADE · fresh proposal failed validation.");await asyncio.sleep(5);continue
+            current=session_row(aid)
+            if not current or current["state"]!="RUNNING":
+                if current and current["state"]=="STOPPING": update_session(aid,state="STOPPED",last_message="Stopped before the next purchase.")
+                return
             b=await sock.call({"buy":p["id"],"price":ask});cid=int(b.get("buy",{}).get("contract_id",0))
             if not cid:raise RuntimeError("Deriv did not confirm a contract ID.")
             with pool.connection() as c:

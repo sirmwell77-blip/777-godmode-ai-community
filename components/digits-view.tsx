@@ -368,6 +368,7 @@ export function DigitsView({
                   symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
                   contractMode={contractMode}
                   selectedDigit={selectedDigit}
+                  proposal={proposal}
                 />
               )}
               {isLoading ? <Skeleton className="h-[420px] w-full rounded-xl" /> : renderConfigurable()}
@@ -415,6 +416,7 @@ export function DigitsView({
                       symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
                       contractMode={contractMode}
                       selectedDigit={selectedDigit}
+                      proposal={proposal}
                     />
                   </CardContent>
                 </Card>
@@ -488,6 +490,7 @@ export function DigitsView({
                       symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
                       contractMode={contractMode}
                       selectedDigit={selectedDigit}
+                      proposal={proposal}
                     />
 
                     {/* Trade controls */}
@@ -564,6 +567,7 @@ export function DigitsView({
                     symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
                     contractMode={contractMode}
                     selectedDigit={selectedDigit}
+                    proposal={proposal}
                   />
                 </CardContent>
               </Card>

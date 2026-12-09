@@ -91,6 +91,8 @@ export function LiveDigits({
       buyError={trading.buyError}
       clearBuyResult={trading.clearBuyResult}
       executeDemoCandidate={trading.executeDemoCandidate}
+      armDemoAutoExecution={trading.armDemoAutoExecution}
+      stopDemoAutoExecution={trading.stopDemoAutoExecution}
       canDemoAutoTrade={authState === 'authenticated' && activeAccount?.account_type === 'demo'}
       appConfig={appConfig}
       editMode={editMode}

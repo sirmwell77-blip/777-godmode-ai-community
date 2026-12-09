@@ -75,10 +75,15 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
    if(!canDemoAutoTrade){setExecutionStatus('BLOCKED · authenticated demo account required');}
    else if(onExecuteCandidate){
     setExecutionStatus('REQUESTING FRESH AUTHENTICATED PROPOSAL · '+chosen.name);
-    void if(Number(autoStake)>Math.max(0,Number(accountBalance)||0)) throw new Error('Stake exceeds the available account balance.');
-    return onExecuteCandidate(chosen,autoStake,duration,currency)
-     .then((result:any)=>setExecutionStatus('DEMO CONTRACT BOUGHT · #'+result.contractId+' · '+result.symbol+' '+result.contract))
-     .catch((error:unknown)=>setExecutionStatus('WAIT / BLOCKED · '+(error instanceof Error?error.message:'Execution failed')));
+     if(!Number.isFinite(Number(autoStake))||Number(autoStake)<0.35){
+      setExecutionStatus('BLOCKED · stake must be at least 0.35 '+currency);
+     }else if(Number(autoStake)>Math.max(0,Number(accountBalance)||0)){
+      setExecutionStatus('BLOCKED · stake exceeds available account balance');
+     }else{
+      void onExecuteCandidate(chosen,autoStake,duration,currency)
+       .then((result:any)=>setExecutionStatus('DEMO CONTRACT BOUGHT · #'+result.contractId+' · '+result.symbol+' '+result.contract))
+       .catch((error:unknown)=>setExecutionStatus('WAIT / BLOCKED · '+(error instanceof Error?error.message:'Execution failed')));
+     }
    }
   }
   setAutoStatus('SELECTED '+chosen.name+' · '+chosen.contract+' · '+(chosen.ev??0).toFixed(2)+' '+currency+' estimated EV');

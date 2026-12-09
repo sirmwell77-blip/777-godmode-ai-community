@@ -144,7 +144,9 @@ function RiskManager({ baseStake, askPrice, payout, latestSettlement }: { baseSt
         if (typeof v.maxSteps === 'string') setMaxSteps(v.maxSteps);
         if (typeof v.maxStake === 'string') setMaxStake(v.maxStake);
         if (typeof v.sessionNet === 'number') setSessionNet(v.sessionNet);
-        if (typeof v.step === 'number') setStep(v.step);\n        if (typeof v.rounds === 'number') setRounds(v.rounds);\n        if (typeof v.lastProcessedEpoch === 'number') setLastProcessedEpoch(v.lastProcessedEpoch);
+        if (typeof v.step === 'number') setStep(v.step);
+        if (typeof v.rounds === 'number') setRounds(v.rounds);
+        if (typeof v.lastProcessedEpoch === 'number') setLastProcessedEpoch(v.lastProcessedEpoch);
       }
     } catch {}
     setLoaded(true);

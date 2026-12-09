@@ -213,6 +213,7 @@ export function DigitsView({
   const digitTradeTypeOptions = getDigitTradeTypeOptions(localize);
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const [mobileSection, setMobileSection] = useState<'scanner' | 'market' | 'trade'>('market');
+  const [tradeMode, setTradeMode] = useState<'manual' | 'auto'>('manual');
 
   const jumpToMobileSection = (section: 'scanner' | 'market' | 'trade') => {
     setMobileSection(section);
@@ -375,6 +376,18 @@ export function DigitsView({
 
       {!editMode && isMobile && !isLoading && !appConfig && (
         <nav aria-label="Main mobile navigation" className="sticky top-0 z-[80] border-y border-border bg-background/95 px-2 py-2 shadow-sm backdrop-blur">
+          <div className="mx-auto mb-2 grid max-w-lg grid-cols-2 gap-2 rounded-xl bg-muted p-1">
+            <button type="button" onClick={() => { setTradeMode('manual'); jumpToMobileSection('trade'); }}
+              aria-pressed={tradeMode === 'manual'}
+              className={`min-h-11 rounded-lg px-3 text-xs font-bold transition-colors ${tradeMode === 'manual' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground'}`}>
+              MANUAL TRADE
+            </button>
+            <button type="button" onClick={() => { setTradeMode('auto'); jumpToMobileSection('scanner'); }}
+              aria-pressed={tradeMode === 'auto'}
+              className={`min-h-11 rounded-lg px-3 text-xs font-bold transition-colors ${tradeMode === 'auto' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground'}`}>
+              AUTO TRADE
+            </button>
+          </div>
           <div className="mx-auto grid max-w-lg grid-cols-3 gap-1">
             {([
               { id: 'scanner' as const, label: 'Scanner', Icon: Radar },

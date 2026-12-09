@@ -360,7 +360,6 @@ export function DigitsView({
           /* No-code mobile layout: a single, reorderable column of blocks. */
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
             <div className="mx-auto flex w-full max-w-md flex-col gap-3 px-3 py-3">
-              {isLoading ? <Skeleton className="h-[420px] w-full rounded-xl" /> : renderConfigurable()}
               {!isLoading && (
                 <PredictionEnginePanel
                   prices={prices}
@@ -370,6 +369,7 @@ export function DigitsView({
                   selectedDigit={selectedDigit}
                 />
               )}
+              {isLoading ? <Skeleton className="h-[420px] w-full rounded-xl" /> : renderConfigurable()}
             </div>
           </div>
         ) : (

@@ -32,10 +32,17 @@ def init_db():
         refresh_token_enc TEXT,token_expires_at BIGINT NOT NULL DEFAULT 0,token_hash TEXT NOT NULL,
         engine_key_hash TEXT NOT NULL DEFAULT '',updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
       "ALTER TABLE deriv_auto_accounts ADD COLUMN IF NOT EXISTS engine_key_hash TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS martingale_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS martingale_multiplier NUMERIC NOT NULL DEFAULT 1.5",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS martingale_max_steps INTEGER NOT NULL DEFAULT 2",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS loss_streak INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE auto_sessions ADD COLUMN IF NOT EXISTS next_stake NUMERIC NOT NULL DEFAULT 1",
       """CREATE TABLE IF NOT EXISTS auto_sessions(
         account_id TEXT PRIMARY KEY REFERENCES deriv_auto_accounts(account_id) ON DELETE CASCADE,
         state TEXT NOT NULL,stake NUMERIC NOT NULL,stop_loss NUMERIC NOT NULL,take_profit NUMERIC NOT NULL,
         duration INTEGER NOT NULL,start_balance NUMERIC NOT NULL,realized_pnl NUMERIC NOT NULL DEFAULT 0,
+        martingale_enabled BOOLEAN NOT NULL DEFAULT FALSE,martingale_multiplier NUMERIC NOT NULL DEFAULT 1.5,
+        martingale_max_steps INTEGER NOT NULL DEFAULT 2,loss_streak INTEGER NOT NULL DEFAULT 0,next_stake NUMERIC NOT NULL DEFAULT 1,
         open_contract_id BIGINT,last_symbol TEXT,last_contract TEXT,last_message TEXT,
         started_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
       """CREATE TABLE IF NOT EXISTS auto_trades(
@@ -53,7 +60,7 @@ def account_row(aid):
 def session_row(aid):
     with pool.connection() as c: return c.execute("SELECT * FROM auto_sessions WHERE account_id=%s",(aid,)).fetchone()
 def update_session(aid,**kw):
-    allowed={"state","realized_pnl","open_contract_id","last_symbol","last_contract","last_message"}
+    allowed={"state","realized_pnl","open_contract_id","last_symbol","last_contract","last_message","loss_streak","next_stake"}
     vals={k:v for k,v in kw.items() if k in allowed}
     if not vals:return
     sql=", ".join(f"{k}=%s" for k in vals)
@@ -82,6 +89,9 @@ class Connect(BaseModel):
     scope:str=""
 class Start(BaseModel):
     stake:float=Field(ge=0.35);stop_loss:float=Field(gt=0);take_profit:float=Field(gt=0);duration:int=Field(ge=1,le=10)
+    martingale_enabled:bool=False
+    martingale_multiplier:float=Field(default=1.5,ge=1.1,le=2.0)
+    martingale_max_steps:int=Field(default=2,ge=1,le=3)
 
 def ensure_engine(aid):
     if aid not in tasks or tasks[aid].done():tasks[aid]=asyncio.create_task(run_session(aid))
@@ -139,11 +149,14 @@ async def start(body:Start,x_deriv_account:str|None=Header(default=None),authori
             return {"state":"RUNNING","message":"Resuming the existing open contract. Original risk limits are preserved."}
         if body.stake>balance:raise HTTPException(400,"Stake exceeds latest Deriv demo balance.")
         if body.stop_loss>balance*5 or body.take_profit>balance*5:raise HTTPException(400,"Session limits exceed safety range.")
-        c.execute("""INSERT INTO auto_sessions(account_id,state,stake,stop_loss,take_profit,duration,start_balance,realized_pnl,open_contract_id,last_message)
-        VALUES(%s,'RUNNING',%s,%s,%s,%s,%s,0,NULL,'Started from dashboard')
+        c.execute("""INSERT INTO auto_sessions(account_id,state,stake,stop_loss,take_profit,duration,start_balance,realized_pnl,
+        martingale_enabled,martingale_multiplier,martingale_max_steps,loss_streak,next_stake,open_contract_id,last_message)
+        VALUES(%s,'RUNNING',%s,%s,%s,%s,%s,0,%s,%s,%s,0,%s,NULL,'Started from dashboard')
         ON CONFLICT(account_id) DO UPDATE SET state='RUNNING',stake=EXCLUDED.stake,stop_loss=EXCLUDED.stop_loss,take_profit=EXCLUDED.take_profit,
-        duration=EXCLUDED.duration,start_balance=EXCLUDED.start_balance,realized_pnl=0,open_contract_id=NULL,last_message='Started from dashboard',started_at=now(),updated_at=now()""",
-        (x_deriv_account,body.stake,body.stop_loss,body.take_profit,body.duration,balance));c.commit()
+        duration=EXCLUDED.duration,start_balance=EXCLUDED.start_balance,realized_pnl=0,martingale_enabled=EXCLUDED.martingale_enabled,
+        martingale_multiplier=EXCLUDED.martingale_multiplier,martingale_max_steps=EXCLUDED.martingale_max_steps,
+        loss_streak=0,next_stake=EXCLUDED.next_stake,open_contract_id=NULL,last_message='Started from dashboard',started_at=now(),updated_at=now()""",
+        (x_deriv_account,body.stake,body.stop_loss,body.take_profit,body.duration,balance,body.martingale_enabled,body.martingale_multiplier,body.martingale_max_steps,body.stake));c.commit()
     ensure_engine(x_deriv_account);return {"state":"RUNNING","message":"Persistent demo session started."}
 
 @app.post("/api/session/stop")
@@ -165,7 +178,9 @@ def status(x_deriv_account:str|None=Header(default=None),authorization:str|None=
         trades=c.execute("SELECT contract_id,symbol,contract_type,stake,payout,profit,status,created_at FROM auto_trades WHERE account_id=%s ORDER BY id DESC LIMIT 8",(x_deriv_account,)).fetchall()
     if not s:return {"state":"IDLE","balance":float(a["balance"]),"trades":trades}
     return {"state":s["state"],"stake":float(s["stake"]),"stop_loss":float(s["stop_loss"]),"take_profit":float(s["take_profit"]),
-      "start_balance":float(s["start_balance"]),"realized_pnl":float(s["realized_pnl"]),"open_contract_id":s["open_contract_id"],
+      "start_balance":float(s["start_balance"]),"realized_pnl":float(s["realized_pnl"]),
+      "martingale_enabled":bool(s["martingale_enabled"]),"martingale_multiplier":float(s["martingale_multiplier"]),
+      "martingale_max_steps":int(s["martingale_max_steps"]),"loss_streak":int(s["loss_streak"]),"next_stake":float(s["next_stake"]),"open_contract_id":s["open_contract_id"],
       "last_symbol":s["last_symbol"],"last_contract":s["last_contract"],"message":s["last_message"],
       "trades":trades,"started_at":s["started_at"].isoformat() if s["started_at"] else None}
 
@@ -250,13 +265,23 @@ async def monitor(sock,aid,cid):
             profit=float(p.get("profit",0) or 0)
             with pool.connection() as c:
                 c.execute("UPDATE auto_trades SET profit=%s,status=%s,settled_at=now() WHERE contract_id=%s",(profit,str(p.get("status","settled")),cid))
-                s=c.execute("SELECT realized_pnl,stop_loss,take_profit FROM auto_sessions WHERE account_id=%s",(aid,)).fetchone();c.commit()
+                s=c.execute("SELECT realized_pnl,stop_loss,take_profit,martingale_enabled,martingale_multiplier,martingale_max_steps,loss_streak,stake FROM auto_sessions WHERE account_id=%s",(aid,)).fetchone();c.commit()
             pnl=float(s["realized_pnl"])+profit
             if pnl<=-float(s["stop_loss"]):update_session(aid,state="STOPPED",realized_pnl=pnl,open_contract_id=None,last_message=f"SESSION STOP-LOSS HIT · {pnl:+.2f}")
             elif pnl>=float(s["take_profit"]):update_session(aid,state="STOPPED",realized_pnl=pnl,open_contract_id=None,last_message=f"SESSION TAKE-PROFIT HIT · {pnl:+.2f}")
             else:
                 current=session_row(aid);state="STOPPED" if current["state"]=="STOPPING" else "RUNNING"
-                update_session(aid,state=state,realized_pnl=pnl,open_contract_id=None,last_message=f"Contract {cid} settled · {profit:+.2f} · session {pnl:+.2f}")
+                loss_streak=int(s["loss_streak"] or 0);next_stake=float(s["stake"]);martingale_note="stake reset to base"
+                if bool(s["martingale_enabled"]) and profit<0:
+                    loss_streak+=1
+                    if loss_streak>int(s["martingale_max_steps"]):
+                        state="STOPPED";martingale_note="maximum Martingale recovery losses reached"
+                    else:
+                        next_stake=float(s["stake"])*(float(s["martingale_multiplier"])**loss_streak)
+                        martingale_note=f"next stake increased to {next_stake:.2f}"
+                else: loss_streak=0
+                update_session(aid,state=state,realized_pnl=pnl,open_contract_id=None,loss_streak=loss_streak,next_stake=next_stake,
+                    last_message=f"Contract {cid} settled · {profit:+.2f} · session {pnl:+.2f} · {martingale_note}")
             return
 
 async def run_session(aid):
@@ -284,7 +309,7 @@ async def run_session(aid):
                 return
             if not candidate:
                 update_session(aid,last_message="NO TRADE · no market passed the 95% confidence and payout gates.");await asyncio.sleep(20);continue
-            q=await sock.call({"proposal":1,"amount":float(s["stake"]),"basis":"stake","contract_type":candidate["contract"],"currency":str(a["currency"]),"duration":int(s["duration"]),"duration_unit":"t","underlying_symbol":candidate["symbol"],**({"barrier":candidate["barrier"]} if candidate["barrier"]!="—" else {})})
+            q=await sock.call({"proposal":1,"amount":float(s["next_stake"] or s["stake"]),"basis":"stake","contract_type":candidate["contract"],"currency":str(a["currency"]),"duration":int(s["duration"]),"duration_unit":"t","underlying_symbol":candidate["symbol"],**({"barrier":candidate["barrier"]} if candidate["barrier"]!="—" else {})})
             p=q.get("proposal",{});ask=float(p.get("ask_price",0));pay=float(p.get("payout",0))
             if not p.get("id") or ask<=0 or pay<=0 or candidate["lower"]<=ask/pay or candidate["p"]*pay-ask<=0:
                 update_session(aid,last_message="NO TRADE · fresh proposal failed validation.");await asyncio.sleep(5);continue
@@ -295,7 +320,7 @@ async def run_session(aid):
             b=await sock.call({"buy":p["id"],"price":ask});cid=int(b.get("buy",{}).get("contract_id",0))
             if not cid:raise RuntimeError("Deriv did not confirm a contract ID.")
             with pool.connection() as c:
-                c.execute("INSERT INTO auto_trades(account_id,contract_id,symbol,contract_type,stake,payout,status) VALUES(%s,%s,%s,%s,%s,%s,'OPEN') ON CONFLICT(contract_id) DO NOTHING",(aid,cid,candidate["symbol"],candidate["contract"],float(s["stake"]),pay));c.commit()
+                c.execute("INSERT INTO auto_trades(account_id,contract_id,symbol,contract_type,stake,payout,status) VALUES(%s,%s,%s,%s,%s,%s,'OPEN') ON CONFLICT(contract_id) DO NOTHING",(aid,cid,candidate["symbol"],candidate["contract"],float(s["next_stake"] or s["stake"]),pay));c.commit()
             update_session(aid,open_contract_id=cid,last_symbol=candidate["symbol"],last_contract=candidate["contract"],last_message=f"DEMO CONTRACT OPEN · #{cid} · {candidate['symbol']} {candidate['contract']}")
             await monitor(sock,aid,cid)
             current=session_row(aid)

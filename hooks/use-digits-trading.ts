@@ -14,6 +14,7 @@ import type {
   BuyResult,
 } from '@deriv/core';
 import { useBaseTrading } from '@/hooks/use-base-trading';
+import { useDemoAutoExecution, type AutoTradeCandidate } from '@/hooks/use-demo-auto-execution';
 import type { UseBaseTradingParams } from '@/hooks/use-base-trading';
 import { computeDigitStats, getLastDigit } from '../lib/digit-stats';
 import type { ContractMode, TradeType, DigitStats, OpenPosition, ClosedPosition } from '../lib/types';
@@ -58,11 +59,12 @@ interface UseDigitsTradingReturn {
   sellingId: number | null;
   sellError: string | null;
   clearSellError: () => void;
+  executeDemoCandidate: (candidate: AutoTradeCandidate, stake: string, duration: number, currency: string) => Promise<{ contractId: number; buyPrice: number; payout: number; symbol: string; contract: string }>;
 }
 
-export type UseDigitsTradingParams = Pick<UseBaseTradingParams, 'ws' | 'isConnected' | 'isExhausted' | 'isAuthenticated' | 'onAuthWSFailed'>;
+export type UseDigitsTradingParams = Pick<UseBaseTradingParams, 'ws' | 'isConnected' | 'isExhausted' | 'isAuthenticated' | 'onAuthWSFailed'> & { accountType?: 'demo' | 'real' };
 
-export function useDigitsTrading({ ws, isConnected, isExhausted, isAuthenticated, onAuthWSFailed }: UseDigitsTradingParams): UseDigitsTradingReturn {
+export function useDigitsTrading({ ws, isConnected, isExhausted, isAuthenticated, onAuthWSFailed, accountType }: UseDigitsTradingParams): UseDigitsTradingReturn {
   const {
     ws: tradingWs,
     isConnected: tradingIsConnected,
@@ -122,6 +124,8 @@ export function useDigitsTrading({ ws, isConnected, isExhausted, isAuthenticated
     }
     return null;
   }, [currentTick, prices, pipSize]);
+
+  const executeDemoCandidate = useDemoAutoExecution(ws, tradingIsConnected, isAuthenticated, accountType, openPositions.length);
 
   const {
     buyContract: buyWithProposal,
@@ -199,5 +203,6 @@ export function useDigitsTrading({ ws, isConnected, isExhausted, isAuthenticated
     sellingId,
     sellError,
     clearSellError,
+    executeDemoCandidate,
   };
 }

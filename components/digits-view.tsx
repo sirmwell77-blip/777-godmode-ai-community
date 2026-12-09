@@ -361,6 +361,15 @@ export function DigitsView({
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
             <div className="mx-auto flex w-full max-w-md flex-col gap-3 px-3 py-3">
               {isLoading ? <Skeleton className="h-[420px] w-full rounded-xl" /> : renderConfigurable()}
+              {!isLoading && (
+                <PredictionEnginePanel
+                  prices={prices}
+                  pipSize={pipSize}
+                  symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
+                  contractMode={contractMode}
+                  selectedDigit={selectedDigit}
+                />
+              )}
             </div>
           </div>
         ) : (
@@ -398,6 +407,13 @@ export function DigitsView({
                 <Card data-testid="market-column">
                   <CardContent className="pt-4">
                     {renderConfigurable(MARKET_COLUMN_KEYS, false)}
+                    <PredictionEnginePanel
+                      prices={prices}
+                      pipSize={pipSize}
+                      symbol={activeSymbol?.underlying_symbol ?? 'UNKNOWN'}
+                      contractMode={contractMode}
+                      selectedDigit={selectedDigit}
+                    />
                   </CardContent>
                 </Card>
                 <Card data-testid="controls-column">

@@ -156,6 +156,19 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
         });
         localStorage.removeItem(pendingKey);
       }
+      if (pending && currentEpoch === pending.sourceEpoch && proposal) {
+        // Attach the live quote if the proposal arrived after this tick's forecast.
+        const quoteUpdated: PendingRow = {
+          ...pending,
+          contractMode,
+          barrier: selectedDigit,
+          contractProbability: contractProbability(pending.probabilities, contractMode, selectedDigit),
+          askPrice: Number.isFinite(proposal.askPrice) ? proposal.askPrice : null,
+          payout: Number.isFinite(proposal.payout) ? proposal.payout : null,
+        };
+        localStorage.setItem(pendingKey, JSON.stringify(quoteUpdated));
+      }
+
       if (!pending || currentEpoch > pending.sourceEpoch) {
         const forecast = buildForecast(prices, pipSize);
         const askPrice = proposal && Number.isFinite(proposal.askPrice) ? proposal.askPrice : null;

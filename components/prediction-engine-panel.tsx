@@ -185,7 +185,7 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
   const calibration = [0, 1, 2, 3, 4].map((bin) => {
     const rows = records.filter((row) => {
       const confidence = Math.max(...row.probabilities);
-      return Math.min(4, Math.floor(confidence * 10)) === bin + 1;
+      return Math.max(0, Math.min(4, Math.floor(confidence * 10) - 1)) === bin;
     });
     const hits = rows.filter((row) => row.predicted === row.actual).length;
     return { label: `${(bin + 1) * 10}–${(bin + 2) * 10}%`, count: rows.length, observed: rows.length ? hits / rows.length * 100 : null };

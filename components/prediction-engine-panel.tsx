@@ -38,6 +38,7 @@ type Props = {
   selectedDigit: number;
   currentEpoch: number | null;
   proposal: ProposalInfo | null;
+  duration: number;
 };
 
 const UNIFORM_BRIER = 0.9;
@@ -116,7 +117,7 @@ function rollingStats(rows: RecordRow[], size: number) {
   return { count: sample.length, scored: scored.length, hitRate: scored.length ? wins / scored.length * 100 : null, net };
 }
 
-export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, selectedDigit, currentEpoch, proposal }: Props) {
+export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, selectedDigit, currentEpoch, proposal, duration }: Props) {
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const storageKey = `777-godmode-predictions-v3:${symbol}`;
@@ -227,6 +228,27 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
         <p className="text-xs text-muted-foreground">Ensemble vs uniform and frequency baselines · empirical calibration · payout-aware evaluation</p>
       </CardHeader>
       <CardContent className="space-y-3">
+        <section className="rounded-lg border-2 border-primary/30 p-3 space-y-2">
+          <h3 className="text-sm font-bold">ENTRY & EXIT PLAN</h3>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">Decision</span>
+            <strong className={signal && duration === 1 ? 'text-sm text-emerald-600' : 'text-sm text-rose-500'}>{signal && duration === 1 ? 'ENTRY QUALIFIED — MANUAL BUY ONLY' : 'NO ENTRY — WAIT'}</strong>
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Contract</div><strong>{contractMode} · {selectedDigit}</strong></div>
+            <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Forecast horizon</div><strong>1 next tick</strong></div>
+            <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Recommended duration</div><strong>1 tick / round</strong></div>
+            <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Selected duration</div><strong>{duration} ticks</strong></div>
+          </div>
+          <div className="text-xs leading-relaxed text-muted-foreground">
+            {signal && duration === 1
+              ? 'The research filters currently pass for this contract. If you choose to act, enter manually and let this one-tick contract expire. No automatic repeat.'
+              : duration !== 1
+                ? 'The model evaluates only the next received tick, but the trading control is set to ' + duration + ' ticks. Set duration to 1 tick to align the contract with the tested forecast horizon; entry remains blocked until the evidence qualifies.'
+                : 'No statistically qualified entry. Do not buy this round. Reassess after the next scored tick; do not automatically repeat trades.'}
+          </div>
+          <div className="text-xs"><strong>Exit:</strong> contract expiry after 1 tick if manually entered. No automatic re-entry.</div>
+        </section>
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-lg bg-muted/50 p-3">
             <div className="text-xs text-muted-foreground">Next-digit candidate</div>

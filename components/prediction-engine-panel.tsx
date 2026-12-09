@@ -129,7 +129,10 @@ function RiskManager({ baseStake, askPrice, payout, latestSettlement }: { baseSt
   const [maxStake, setMaxStake] = useState('5');
   const [sessionNet, setSessionNet] = useState(0);
   const [step, setStep] = useState(0);
-  const [loaded, setLoaded] = useState(false);\n  const [continuous, setContinuous] = useState(false);\n  const [rounds, setRounds] = useState(0);\n  const [lastProcessedEpoch, setLastProcessedEpoch] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [continuous, setContinuous] = useState(false);
+  const [rounds, setRounds] = useState(0);
+  const [lastProcessedEpoch, setLastProcessedEpoch] = useState(0);
   useEffect(() => {
     try {
       const saved = localStorage.getItem('777-godmode-risk-v1');

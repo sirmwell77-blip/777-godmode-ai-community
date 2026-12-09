@@ -217,6 +217,8 @@ export function DigitsView({
 
   const jumpToMobileSection = (section: 'scanner' | 'market' | 'trade') => {
     setMobileSection(section);
+    if (section === 'scanner') setTradeMode('auto');
+    if (section === 'market' || section === 'trade') setTradeMode('manual');
     document.getElementById(`mobile-${section}-section`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -377,12 +379,12 @@ export function DigitsView({
       {!editMode && isMobile && !isLoading && (
         <nav aria-label="Main mobile navigation" className="sticky top-0 z-[80] border-y border-border bg-background/95 px-2 py-2 shadow-sm backdrop-blur">
           <div className="mx-auto mb-2 grid max-w-lg grid-cols-2 gap-2 rounded-xl bg-muted p-1">
-            <button type="button" onClick={() => { setTradeMode('manual'); jumpToMobileSection('trade'); }}
+            <button type="button" onClick={() => { setTradeMode('manual'); setMobileSection('trade'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
               aria-pressed={tradeMode === 'manual'}
               className={`min-h-11 rounded-lg px-3 text-xs font-bold transition-colors ${tradeMode === 'manual' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground'}`}>
               MANUAL TRADE
             </button>
-            <button type="button" onClick={() => { setTradeMode('auto'); jumpToMobileSection('scanner'); }}
+            <button type="button" onClick={() => { setTradeMode('auto'); setMobileSection('scanner'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
               aria-pressed={tradeMode === 'auto'}
               className={`min-h-11 rounded-lg px-3 text-xs font-bold transition-colors ${tradeMode === 'auto' ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground'}`}>
               AUTO TRADE
@@ -404,7 +406,7 @@ export function DigitsView({
         </nav>
       )}
 
-      {!editMode && !isLoading && symbols.length > 0 && (
+      {!editMode && !isLoading && symbols.length > 0 && (!isMobile || tradeMode === 'auto') && (
         <div id="mobile-scanner-section" className="mx-auto w-full max-w-5xl scroll-mt-20 px-3 pt-3 sm:px-4">
           <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} currency={(activeAccount as any)?.currency ?? 'USD'} stake={stake} duration={duration} canDemoAutoTrade={canDemoAutoTrade} accountBalance={activeAccount?.balance ?? '0'} openPositionExposure={openPositionExposure} onExecuteCandidate={executeDemoCandidate} onArmDemoExecution={armDemoAutoExecution} onStopDemoExecution={stopDemoAutoExecution} />
         </div>
@@ -486,9 +488,9 @@ export function DigitsView({
             )}
           </div>
         )
-      ) : isMobile ? (
+      ) : isMobile ? tradeMode === 'manual' ? (
         /* Standard mobile layout (unchanged): trade type chips + main card. */
-        <div className="flex w-full max-w-7xl mx-auto flex-col px-3 py-2 sm:px-4 sm:py-4 gap-2 sm:gap-3 pb-24">
+        <div id="mobile-trade-section" className="flex w-full max-w-7xl mx-auto flex-col px-3 py-2 sm:px-4 sm:py-4 gap-2 sm:gap-3 pb-24">
           {isLoading ? (
             <>
               {/* Trade type chips skeleton */}
@@ -552,7 +554,7 @@ export function DigitsView({
                     />
 
                     {/* Trade controls */}
-                    <div id="mobile-trade-section" className="scroll-mt-20 pt-4 sm:pt-6">
+                    <div className="scroll-mt-20 pt-4 sm:pt-6">
                       <TradeControls
                         tradeType={tradeType}
                         contractMode={contractMode}
@@ -581,6 +583,8 @@ export function DigitsView({
             </>
           )}
         </div>
+      ) : isMobile ? (
+        <div className="mx-auto w-full max-w-5xl px-4 py-8 text-center text-sm text-muted-foreground">Select Manual Trade or Auto Trade above.</div>
       ) : (
         /* Standard desktop layout: the SAME two-column split as the no-code
            desktop above — market data (symbol, tick, digit stats) left,

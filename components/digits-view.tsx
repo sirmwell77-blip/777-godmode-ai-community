@@ -34,6 +34,7 @@ import type {
 import type { ContractMode, TradeType, DigitStats } from '../lib/types';
 import { ALL_CONTROL_KEYS } from '../lib/app-config';
 import type { ControlKey, DigitsAppConfig } from '../lib/app-config';
+import type { AutoTradeCandidate } from '@/hooks/use-demo-auto-execution';
 
 /**
  * Desktop no-code column split. Digits has no chart, so the market-data blocks
@@ -107,6 +108,8 @@ export interface DigitsViewProps {
   buyResult: BuyResult | null;
   buyError: string | null;
   clearBuyResult: () => void;
+  executeDemoCandidate: (candidate: AutoTradeCandidate, stake: string, duration: number, currency: string) => Promise<{ contractId: number; buyPrice: number; payout: number; symbol: string; contract: string }>;
+  canDemoAutoTrade: boolean;
   // Branding (used by preview route; no-op in the real app)
   logoSrc?: string;
   appName?: string;
@@ -167,6 +170,8 @@ export function DigitsView({
   buyResult,
   buyError,
   clearBuyResult,
+  executeDemoCandidate,
+  canDemoAutoTrade,
   logoSrc,
   appName,
   showAppName,
@@ -358,7 +363,7 @@ export function DigitsView({
 
       {!editMode && !isLoading && symbols.length > 0 && (
         <div className="mx-auto w-full max-w-5xl px-3 pt-3 sm:px-4">
-          <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} currency={(activeAccount as any)?.currency ?? 'USD'} stake={stake} duration={duration} />
+          <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} currency={(activeAccount as any)?.currency ?? 'USD'} stake={stake} duration={duration} canDemoAutoTrade={canDemoAutoTrade} onExecuteCandidate={executeDemoCandidate} />
         </div>
       )}
 

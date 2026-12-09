@@ -236,6 +236,9 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Contract</div><strong>{contractMode} · {selectedDigit}</strong></div>
+            <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Predicted winning probability</div><strong className="text-lg">{(contractChance * 100).toFixed(1)}%</strong></div>
+            <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Historical win rate</div><strong className="text-lg">{latest.hitRate === null ? 'Not enough data' : `${latest.hitRate.toFixed(1)}%`}</strong></div>
+            <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Historical sample</div><strong>{latest.scored} priced rounds</strong></div>
             <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Forecast horizon</div><strong>1 next tick</strong></div>
             <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Recommended duration</div><strong>1 tick / round</strong></div>
             <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Selected duration</div><strong>{duration} ticks</strong></div>
@@ -248,6 +251,7 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
                 : 'No statistically qualified entry. Do not buy this round. Reassess after the next scored tick; do not automatically repeat trades.'}
           </div>
           <div className="text-xs"><strong>Exit:</strong> contract expiry after 1 tick if manually entered. No automatic re-entry.</div>
+          <div className="text-[10px] leading-relaxed text-muted-foreground">Predicted probability is the model estimate for the selected contract. Historical win rate is the observed result from the priced sample shown above; it is not a guarantee or a reliable long-run rate when the sample is small.</div>
         </section>
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-lg bg-muted/50 p-3">

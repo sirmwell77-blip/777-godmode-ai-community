@@ -81,7 +81,7 @@ class Connect(BaseModel):
     expires_at:int=0
     scope:str=""
 class Start(BaseModel):
-    stake:float=Field(gt=0);stop_loss:float=Field(gt=0);take_profit:float=Field(gt=0);duration:int=Field(ge=1,le=10)
+    stake:float=Field(ge=0.35);stop_loss:float=Field(gt=0);take_profit:float=Field(gt=0);duration:int=Field(ge=1,le=10)
 
 def ensure_engine(aid):
     if aid not in tasks or tasks[aid].done():tasks[aid]=asyncio.create_task(run_session(aid))
@@ -153,6 +153,7 @@ def stop(x_deriv_account:str|None=Header(default=None),authorization:str|None=He
     if not s:return {"state":"STOPPED"}
     state="STOPPING" if s["open_contract_id"] else "STOPPED"
     update_session(x_deriv_account,state=state,last_message="Stop requested. No further purchases will be made.")
+    if state=="STOPPING": ensure_engine(x_deriv_account)
     return {"state":state,"message":"Any open contract remains monitored until settlement."}
 
 @app.get("/api/session/status")

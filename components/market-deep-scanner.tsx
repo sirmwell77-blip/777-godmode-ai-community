@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card,CardContent,CardHeader,CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import type { ActiveSymbol } from '@deriv/core';
@@ -29,7 +29,7 @@ function analyse(s:ActiveSymbol,prices:number[]):Row|null{
  return {symbol,name,ticks:prices.length,contract:chosen.contract,barrier:chosen.barrier,p:observed,base:chosen.base,recent:observed,lower,score};
 }
 export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='1',duration=1}:{symbols:ActiveSymbol[];onSelectMarket:(symbol:string)=>void;currency?:string;stake?:string;duration?:number}){
- const [rows,setRows]=useState<Row[]>([]),[status,setStatus]=useState('Waiting for market list'),[scanned,setScanned]=useState(0),[running,setRunning]=useState(false),[refresh,setRefresh]=useState(0);
+ const [rows,setRows]=useState<Row[]>([]),[status,setStatus]=useState('Waiting for market list'),[scanned,setScanned]=useState(0),[running,setRunning]=useState(false),[refresh,setRefresh]=useState(0),[autoPick,setAutoPick]=useState(false),[autoStatus,setAutoStatus]=useState('AUTO PICK OFF');
  useEffect(()=>{
   if(!symbols.length)return;let cancelled=false;const ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');const histories=new Map<number,ActiveSymbol>(),quotes=new Map<number,Row>();let id=100,timer:ReturnType<typeof setTimeout>;
   const finish=()=>{if(!cancelled){setRunning(false);setStatus('Scan complete · payout-adjusted research ranking');}};
@@ -45,8 +45,27 @@ export function MarketDeepScanner({symbols,onSelectMarket,currency='USD',stake='
  },[symbols,refresh,currency,stake,duration]);
  const best=[...rows].filter(r=>r.ev!==undefined).sort((a,b)=>(b.ev??-Infinity)-(a.ev??-Infinity))[0]??rows[0];
  const validated=!!best&&best.ev!==undefined&&best.ev>0&&best.lower>best.breakEven!;
+ const qualified=useMemo(()=>rows.filter(r=>r.ev!==undefined&&r.ev>0&&r.breakEven!==undefined&&r.lower>r.breakEven),[rows]);
+ useEffect(()=>{
+  if(!autoPick)return;
+  if(!qualified.length){setAutoStatus('WAITING · no candidate passed confidence and payout checks');return;}
+  // Randomise only among the strongest qualifying candidates, never across all markets.
+  const pool=[...qualified].sort((a,b)=>(b.ev??-Infinity)-(a.ev??-Infinity)).slice(0,3);
+  const chosen=pool[Math.floor(Math.random()*pool.length)];
+  onSelectMarket(chosen.symbol);
+  setAutoStatus('SELECTED '+chosen.name+' · '+chosen.contract+' · '+(chosen.ev??0).toFixed(2)+' '+currency+' estimated EV');
+  const timer=setTimeout(()=>setRefresh(v=>v+1),20000);
+  return()=>clearTimeout(timer);
+ },[autoPick,qualified,onSelectMarket,currency]);
+
  return <Card className="mt-4 border-primary/40"><CardHeader className="pb-2"><CardTitle className="flex items-center justify-between text-base"><span>MARKET DEEP SCANNER</span><span className="text-[10px] rounded-full border px-2 py-1">{running?'SCANNING':'RESEARCH'}</span></CardTitle><p className="text-xs text-muted-foreground">Chronological holdout test · 95% confidence floor · live proposal payout check · {currency}</p></CardHeader><CardContent className="space-y-3">
  <div className="flex items-center justify-between gap-2"><span className="text-xs">{status} · {scanned} markets checked</span><Button size="sm" variant="outline" disabled={running} onClick={()=>setRefresh(v=>v+1)}>Rescan markets</Button></div>
+ <div className="rounded-lg border p-3 space-y-2">
+  <div className="flex items-center justify-between gap-2"><div><div className="text-xs font-bold">AUTONOMOUS MARKET ROTATION</div><div className="text-[10px] text-muted-foreground">Random selection from up to 3 highest-ranked candidates that pass both checks</div></div><span className="text-[10px] rounded-full border px-2 py-1">{autoPick?'RUNNING':'STOPPED'}</span></div>
+  <div className="text-xs text-muted-foreground">{autoStatus}</div>
+  <div className="flex gap-2"><Button size="sm" className="flex-1" disabled={autoPick||running||!qualified.length} onClick={()=>setAutoPick(true)}>Start auto market selection</Button><Button size="sm" variant="destructive" className="flex-1" disabled={!autoPick} onClick={()=>{setAutoPick(false);setAutoStatus('AUTO PICK STOPPED');}}>STOP</Button></div>
+  <div className="text-[10px] text-amber-600">Selection only: this first build automatically switches the analysis market. It does not place Deriv orders or spend account funds. Order execution needs the authenticated demo trading connection and separate risk controls.</div>
+ </div>
  {best?<div className="rounded-lg border-2 border-primary/40 p-3 space-y-2"><div className="text-[10px] text-muted-foreground">{validated?'BEST PAYOUT-ADJUSTED CANDIDATE':'TOP RESEARCH CANDIDATE'}</div><div className="text-lg font-bold">{best.name}</div><div className="grid grid-cols-2 gap-2 text-xs"><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">What to analyse</div><strong>{best.contract} {best.barrier!=='—'?'· '+best.barrier:''} · {Math.max(1,duration)} ticks</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Observed frequency</div><strong>{(best.p*100).toFixed(1)}%</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">95% lower confidence</div><strong>{(best.lower*100).toFixed(1)}%</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Break-even</div><strong>{best.breakEven!==undefined?(best.breakEven*100).toFixed(1)+'%':'Waiting for quote'}</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Proposal ask / payout</div><strong>{best.ask!==undefined?best.ask.toFixed(2)+' / '+best.payout?.toFixed(2):best.quoteStatus??'Checking quote'}</strong></div><div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Expected net / round</div><strong>{best.ev!==undefined?best.ev.toFixed(3)+' '+currency:'Pending'}</strong></div></div><div className={validated?'text-xs font-semibold text-amber-600':'text-xs font-semibold text-rose-500'}>{validated?'POSITIVE MODEL ESTIMATE — DEMO VALIDATION STILL REQUIRED':'NO VERIFIED TRADE — WAIT'}</div><Button size="sm" variant="outline" className="w-full" onClick={()=>onSelectMarket(best.symbol)}>Select {best.symbol} for analysis</Button></div>:<div className="rounded border p-3 text-sm text-muted-foreground">No market history received yet. Check connection and rescan.</div>}
  <div className="space-y-1">{rows.slice(0,10).map((r,i)=><div key={r.symbol} className="flex items-center justify-between gap-2 border-b py-2 text-xs"><span className="min-w-0 truncate"><strong>#{i+1} {r.name}</strong><span className="block text-muted-foreground">{r.contract} {r.barrier} · {r.ticks} ticks · {r.quoteStatus??'quote pending'}</span></span><span className="shrink-0 text-right"><strong>{(r.p*100).toFixed(1)}%</strong><span className="block text-muted-foreground">{r.ev!==undefined?'EV '+r.ev.toFixed(2):'score '+r.score.toFixed(1)}</span></span></div>)}</div>
  <p className="text-[10px] leading-relaxed text-muted-foreground">The contract is selected on the earlier training segment and evaluated on a later holdout segment. Holdout frequency and Wilson lower bound are historical test results, not a forecast or verified future win rate. Payout-adjusted EV assumes holdout performance repeats. Further rolling walk-forward testing is required. Scanner never buys contracts.</p>

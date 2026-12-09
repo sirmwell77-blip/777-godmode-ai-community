@@ -373,6 +373,24 @@ export function DigitsView({
         headerEl
       )}
 
+      {!editMode && isMobile && !isLoading && !appConfig && (
+        <nav aria-label="Main mobile navigation" className="sticky top-0 z-[80] border-y border-border bg-background/95 px-2 py-2 shadow-sm backdrop-blur">
+          <div className="mx-auto grid max-w-lg grid-cols-3 gap-1">
+            {([
+              { id: 'scanner' as const, label: 'Scanner', Icon: Radar },
+              { id: 'market' as const, label: 'Market', Icon: CandlestickChart },
+              { id: 'trade' as const, label: 'Trade', Icon: SlidersHorizontal },
+            ]).map(({ id, label, Icon }) => (
+              <button key={id} type="button" onClick={() => jumpToMobileSection(id)} aria-current={mobileSection === id ? 'page' : undefined}
+                className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors ${mobileSection === id ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'}`}>
+                <Icon className="h-5 w-5" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )
+
       {!editMode && !isLoading && symbols.length > 0 && (
         <div id="mobile-scanner-section" className="mx-auto w-full max-w-5xl scroll-mt-20 px-3 pt-3 sm:px-4">
           <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} currency={(activeAccount as any)?.currency ?? 'USD'} stake={stake} duration={duration} canDemoAutoTrade={canDemoAutoTrade} accountBalance={activeAccount?.balance ?? '0'} openPositionExposure={openPositionExposure} onExecuteCandidate={executeDemoCandidate} onArmDemoExecution={armDemoAutoExecution} onStopDemoExecution={stopDemoAutoExecution} />
@@ -666,23 +684,7 @@ export function DigitsView({
         </div>
       )}
 
-      {!editMode && isMobile && !isLoading && !appConfig && (
-        <nav aria-label="Main mobile navigation" className="fixed bottom-0 left-0 right-0 z-[80] border-t border-border bg-background/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur">
-          <div className="mx-auto grid max-w-lg grid-cols-3 gap-1">
-            {([
-              { id: 'scanner' as const, label: 'Scanner', Icon: Radar },
-              { id: 'market' as const, label: 'Market', Icon: CandlestickChart },
-              { id: 'trade' as const, label: 'Trade', Icon: SlidersHorizontal },
-            ]).map(({ id, label, Icon }) => (
-              <button key={id} type="button" onClick={() => jumpToMobileSection(id)} aria-current={mobileSection === id ? 'page' : undefined}
-                className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors ${mobileSection === id ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'}`}>
-                <Icon className="h-5 w-5" />
-                {label}
-              </button>
-            ))}
-          </div>
-        </nav>
-      )}
+}
 
       <LoginPromptDialog
         open={showLoginPrompt}

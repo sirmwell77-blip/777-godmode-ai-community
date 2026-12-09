@@ -363,7 +363,7 @@ export function DigitsView({
 
       {!editMode && !isLoading && symbols.length > 0 && (
         <div className="mx-auto w-full max-w-5xl px-3 pt-3 sm:px-4">
-          <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} currency={(activeAccount as any)?.currency ?? 'USD'} stake={stake} duration={duration} canDemoAutoTrade={canDemoAutoTrade} onExecuteCandidate={executeDemoCandidate} />
+          <MarketDeepScanner symbols={symbols} onSelectMarket={selectSymbol} currency={(activeAccount as any)?.currency ?? 'USD'} stake={stake} duration={duration} canDemoAutoTrade={canDemoAutoTrade} accountBalance={activeAccount?.balance ?? '0'} onExecuteCandidate={executeDemoCandidate} />
         </div>
       )}
 

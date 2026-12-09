@@ -79,6 +79,7 @@ class Connect(BaseModel):
     account_id:str=Field(min_length=3,max_length=32)
     refresh_token:str|None=None
     expires_at:int=0
+    scope:str=""
 class Start(BaseModel):
     stake:float=Field(gt=0);stop_loss:float=Field(gt=0);take_profit:float=Field(gt=0);duration:int=Field(ge=1,le=10)
 
@@ -108,7 +109,9 @@ def health():
 @app.post("/api/connect")
 async def connect(body:Connect,authorization:str|None=Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):raise HTTPException(401,"Deriv OAuth access token required.")
-    token=authorization[7:].strip(); a=await verify_account(token,body.account_id); engine_key=secrets.token_urlsafe(36)
+    token=authorization[7:].strip(); a=await verify_account(token,body.account_id)
+    if "trade" not in body.scope.split(): raise HTTPException(403,"Deriv OAuth token must include the trade scope.")
+    engine_key=secrets.token_urlsafe(36)
     with pool.connection() as c:
         c.execute("""INSERT INTO deriv_auto_accounts(account_id,account_type,currency,balance,access_token_enc,refresh_token_enc,token_expires_at,token_hash,engine_key_hash)
         VALUES(%s,'demo',%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(account_id) DO UPDATE SET currency=EXCLUDED.currency,balance=EXCLUDED.balance,

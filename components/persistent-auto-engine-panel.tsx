@@ -94,7 +94,7 @@ export function PersistentAutoEnginePanel({
         account_id: accountId,
         refresh_token: auth.refresh_token ?? null,
         expires_at: Number(auth.expires_at ?? 0),
-        scope: Array.isArray(auth.scope) ? auth.scope.join(' ') : String(auth.scope ?? ''),
+        scope: Array.isArray(auth.scope) ? auth.scope.join(' ') : String(auth.scope ?? process.env.NEXT_PUBLIC_DERIV_OAUTH_SCOPES ?? ''),
       }),
     });
     const data = await response.json().catch(() => ({}));

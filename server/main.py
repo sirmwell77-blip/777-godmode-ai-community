@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 DB_URL=os.environ["DATABASE_URL"]; APP_ID=os.environ["DERIV_APP_ID"]
-APP_ORIGIN=os.environ.get("APP_ORIGIN","https://777-godmode-ai-community.netlify.app").rstrip("/")
+APP_ORIGIN=os.environ["APP_ORIGIN"].rstrip("/")
 API="https://api.derivws.com/trading/v1/options"
 PUBLIC_WS="wss://api.derivws.com/trading/v1/options/ws/public"
 cipher=Fernet(base64.urlsafe_b64encode(hashlib.sha256(os.environ["TOKEN_ENCRYPTION_KEY"].encode()).digest()))

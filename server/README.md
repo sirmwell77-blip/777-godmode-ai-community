@@ -1,26 +1,40 @@
-# Persistent auto engine setup
+# Persistent demo auto engine (Railway)
 
-The Netlify dashboard now has a Persistent Auto Engine panel. The engine is a separate FastAPI service designed to run continuously on Render and persist session state in PostgreSQL.
+This directory is a separate FastAPI service. Deploy it as a **second Railway service** from the same GitHub repository; do not change the existing Next.js dashboard service.
 
-## Deploy
-1. In Render, create a Blueprint from this repository, branch main, file render.yaml.
-2. Review the proposed web service and PostgreSQL resources and their paid plans before approving the first sync.
-3. Set DERIV_APP_ID on the Render web service to the app ID registered with Deriv.
-4. Keep TOKEN_ENCRYPTION_KEY private. Render generates it; the server derives a Fernet encryption key from it.
-5. After the service deploys, copy its HTTPS URL.
+## Railway service setup
 
-## Connect the Netlify dashboard
-In Netlify site environment variables, add NEXT_PUBLIC_AUTO_ENGINE_URL with the Render HTTPS URL (no trailing slash), then trigger a new Netlify production deploy. The server APP_ORIGIN must match the exact Netlify site origin.
+1. In the Railway project, create a new service from the GitHub repository `sirmwell77-blip/777-godmode-ai-community`, branch `main`.
+2. In the new service's Settings, set **Root Directory** to `/server`.
+3. Railway reads `railway.json` in this directory. It installs `requirements.txt`, starts Uvicorn, checks `/healthz`, and restarts on failure.
+4. Add these service variables (never commit secrets):
+   - `DATABASE_URL`: the Neon pooled PostgreSQL connection string already configured on the dashboard service.
+   - `DERIV_APP_ID`: the Deriv application ID used by the dashboard.
+   - `TOKEN_ENCRYPTION_KEY`: a long random secret generated for this engine only. Keep it private; changing it makes stored encrypted credentials unreadable, so reconnect the demo account after key rotation.
+   - `APP_ORIGIN`: the exact public dashboard origin, currently `https://777-godmode-ai-community-production.up.railway.app` (no trailing slash).
+5. Generate a public domain for the new engine service. Save its HTTPS origin. The dashboard must later receive it as `NEXT_PUBLIC_AUTO_ENGINE_URL`; that frontend integration is a separate step and is not yet enabled.
 
-## Runtime behavior
-- Demo account only. The API verifies account ownership and account_type against Deriv before saving credentials.
-- Deriv OAuth access and refresh tokens are encrypted in PostgreSQL; browser controls use a separate random engine key.
-- The service rechecks the selected account before starting, requests an OTP URL, and maintains the authenticated Deriv WebSocket server-side.
-- Market scanning runs server-side. It requires positive payout-adjusted expected value and a 95% Wilson lower bound above the break-even probability, then requests a fresh proposal before each purchase.
-- One contract at a time. The worker stores each contract ID before monitoring it and resumes monitoring after a service restart.
-- Session TP/SL use realized P/L from contracts that have settled. An already-open contract is monitored to settlement; the engine then stops before another purchase if a limit was reached. These are not guaranteed early-close orders.
-- A Deriv/API/database outage moves the session to PAUSED. It does not blindly continue buying.
-- Do not enable real-account execution. The server schema and account checks deliberately reject real accounts.
+## Health check
+
+After deployment, open `https://YOUR-ENGINE-DOMAIN/healthz`. Expected response:
+
+```json
+{"status":"ok","engine":"persistent-demo","live_trading_enabled":false}
+```
+
+The health check runs `SELECT 1` against Neon. A successful Railway build alone does not prove database connectivity.
+
+## Runtime safeguards
+
+- Demo accounts only. The API verifies the Deriv account and rejects real accounts.
+- OAuth access and refresh tokens are encrypted in PostgreSQL; the dashboard receives a separate random engine key.
+- The worker scans server-side, checks payout-adjusted expected value and the 95% Wilson lower confidence bound, then requests a fresh proposal before each purchase.
+- One contract at a time. Contract IDs and session state are persisted before monitoring; sessions can recover after a worker restart.
+- TP/SL are session-level realized-P/L stop conditions. An already-open contract is monitored to settlement; these are **not** guaranteed early-close orders.
+- A Deriv, database, or WebSocket error pauses the session rather than blindly buying again.
+- Martingale is disabled by default and bounded by API validation (maximum 3 recovery steps and 2x multiplier). Keep it off during initial testing.
+- Live-account execution is disabled. Do not enable it.
 
 ## Important limitations
-OAuth access tokens are only usable while valid. The service attempts a refresh using the refresh token stored by the existing OAuth flow; if Deriv does not provide a valid refresh token or rejects refresh, the engine pauses and requires reconnecting. Continuous execution also depends on Render service availability and a stable Deriv connection. Use paid always-on compute and a paid database for unattended sessions.
+
+A continuously running service still depends on Railway service availability, Neon availability/quotas, and Deriv authorization. OAuth refresh depends on Deriv issuing a usable refresh token. If refresh is rejected or unavailable, the worker pauses and requires a fresh demo connection. Test with a demo account and small stakes before considering unattended use.

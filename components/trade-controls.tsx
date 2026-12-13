@@ -33,6 +33,12 @@ interface TradeControlsProps {
   proposal: ProposalInfo | null;
   isProposalLoading: boolean;
   onBuy: () => void;
+  runCount: number;
+  onRunCountChange: (count: number) => void;
+  runStatus: string;
+  isRunActive: boolean;
+  onStartRun: () => void;
+  onStopRun: () => void;
   isBuying: boolean;
   buyResult: BuyResult | null;
   buyError: string | null;
@@ -104,6 +110,12 @@ export function TradeControls({
   proposal,
   isProposalLoading,
   onBuy,
+  runCount,
+  onRunCountChange,
+  runStatus,
+  isRunActive,
+  onStartRun,
+  onStopRun,
   isBuying,
   buyResult,
   buyError,
@@ -252,6 +264,20 @@ export function TradeControls({
                 })
               : localize('Buy Contract')}
         </Button>
+      </div>
+
+      <div className="rounded-lg border border-primary/30 p-3 space-y-2">
+        <div className="flex items-center justify-between"><strong className="text-xs">VALIDATED DEMO RUNS</strong><span className="text-[10px] text-muted-foreground">Prediction-gated · 1 tick</span></div>
+        <div className="flex items-center gap-2">
+          <Label htmlFor="manual-run-count" className="text-xs flex-1">Number of runs</Label>
+          <Input id="manual-run-count" type="number" min="1" max="20" step="1" className="w-24" value={runCount} disabled={isRunActive} onChange={e => onRunCountChange(Number(e.target.value))} />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" className="w-full" disabled={!isConnected || !isAuthenticated || isBuying || isRunActive} onClick={onStartRun}>Start demo run</Button>
+          <Button type="button" variant="outline" className="w-full" disabled={!isRunActive} onClick={onStopRun}>Stop run</Button>
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">{runStatus}</p>
+        <p className="text-[10px] text-muted-foreground">Demo accounts only. Each next entry requires a fresh qualifying Prediction Engine report and a confirmed settlement. Recovery is capped at 2 steps, 1.5×, and 5× base stake; session stop-loss/take-profit are $10. This does not run after the browser closes.</p>
       </div>
 
       {isAuthenticated && (

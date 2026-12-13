@@ -215,6 +215,12 @@ export interface ConfigurableDigitsControlsProps {
   isBuying: boolean;
   isConnected: boolean;
   isAuthenticated?: boolean;
+  runCount: number;
+  onRunCountChange: (count: number) => void;
+  runStatus: string;
+  isRunActive: boolean;
+  onStartRun: () => void;
+  onStopRun: () => void;
 
   /** Edit mode — control blocks become selectable (click opens its accordion). */
   editMode?: boolean;
@@ -273,6 +279,12 @@ export function ConfigurableDigitsControls(props: ConfigurableDigitsControlsProp
     isBuying,
     isConnected,
     isAuthenticated,
+    runCount,
+    onRunCountChange,
+    runStatus,
+    isRunActive,
+    onStartRun,
+    onStopRun,
     editMode,
     onSelect,
     selectedKey,
@@ -998,6 +1010,22 @@ export function ConfigurableDigitsControls(props: ConfigurableDigitsControlsProp
         if (content === null) return null;
         return <div key={key}>{content}</div>;
       })}
+      <div className="rounded-lg border border-primary/30 p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <strong className="text-xs">VALIDATED DEMO RUNS</strong>
+          <span className="text-[10px] text-muted-foreground">Prediction-gated · 1 tick</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Label htmlFor="configurable-run-count" className="text-xs flex-1">Number of runs</Label>
+          <Input id="configurable-run-count" type="number" min="1" max="20" step="1" className="w-24" value={runCount} disabled={isRunActive} onChange={e => onRunCountChange(Number(e.target.value))} />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" className="w-full" disabled={!isConnected || !isAuthenticated || isBuying || isRunActive} onClick={onStartRun}>Start demo run</Button>
+          <Button type="button" variant="outline" className="w-full" disabled={!isRunActive} onClick={onStopRun}>Stop run</Button>
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">{runStatus}</p>
+        <p className="text-[10px] text-muted-foreground">Demo accounts only. Each entry requires a fresh qualifying Prediction Engine report and confirmed settlement. Recovery is capped; this sequence stops when this browser closes.</p>
+      </div>
       {isAuthenticated && showPositionsLink && (
         <Button asChild variant="ghost" className="w-full text-sm text-muted-foreground hover:text-foreground">
           <Link href="/reports">

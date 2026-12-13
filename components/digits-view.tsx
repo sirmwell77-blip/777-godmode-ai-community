@@ -676,6 +676,12 @@ export function DigitsView({
                     proposal={proposal}
                     isProposalLoading={isProposalLoading}
                     onBuy={handleBuy}
+                    runCount={runCount}
+                    onRunCountChange={setRunCount}
+                    runStatus={runStatus}
+                    isRunActive={isRunActive}
+                    onStartRun={startValidatedRun}
+                    onStopRun={stopValidatedRun}
                     isBuying={isBuying}
                     buyResult={buyResult}
                     buyError={buyError}

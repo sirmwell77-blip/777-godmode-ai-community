@@ -86,6 +86,12 @@ export function LiveDigits({
       proposal={trading.proposal}
       isProposalLoading={trading.isProposalLoading}
       buyContract={trading.buyContract}
+      runCount={trading.runCount}
+      setRunCount={trading.setRunCount}
+      runStatus={trading.runStatus}
+      isRunActive={trading.isRunActive}
+      startValidatedRun={trading.startValidatedRun}
+      stopValidatedRun={trading.stopValidatedRun}
       isBuying={trading.isBuying}
       buyResult={trading.buyResult}
       buyError={trading.buyError}

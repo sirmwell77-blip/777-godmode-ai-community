@@ -336,6 +336,24 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
   const validatedEdge = latest.scored >= 100 && latest.net > 0 && modelBeatsBaselines &&
     expectedNet !== null && expectedNet > 0;
   const signal = validatedEdge && duration === 1;
+  useEffect(() => {
+    const report = {
+      eligible: signal,
+      symbol,
+      contractMode,
+      barrier: selectedDigit,
+      duration,
+      pricedRounds: latest.scored,
+      modelBrier,
+      frequencyBrier,
+      expectedNet,
+      checkedAt: Date.now(),
+    };
+    try {
+      localStorage.setItem('777-godmode-entry-report-v1', JSON.stringify(report));
+      window.dispatchEvent(new CustomEvent('777-godmode-entry-report', { detail: report }));
+    } catch {}
+  }, [signal, symbol, contractMode, selectedDigit, duration, latest.scored, modelBrier, frequencyBrier, expectedNet]);
   const contractCandidates = useMemo(() => compareContracts(forecast.probabilities).slice(0, 6), [forecast.probabilities]);
   const rejectionReasons = [
     duration !== 1 ? `Duration mismatch: model tests 1 tick, selected duration is ${duration} ticks.` : null,

@@ -91,6 +91,20 @@ function contractProbability(probabilities: number[], contract: ContractMode, ba
   return probabilities.filter((_, i) => i % 2 === 1).reduce((a, b) => a + b, 0);
 }
 
+type ContractCandidate = { mode: ContractMode; barrier: number; probability: number };
+
+function compareContracts(probabilities: number[]): ContractCandidate[] {
+  const modes: ContractMode[] = ['DIGITMATCH', 'DIGITDIFF', 'DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'];
+  return modes.flatMap((mode) => {
+    const barriers = mode === 'DIGITEVEN' || mode === 'DIGITODD' ? [0] : Array.from({ length: 10 }, (_, i) => i);
+    return barriers.map((barrier) => ({
+      mode,
+      barrier,
+      probability: contractProbability(probabilities, mode, barrier),
+    }));
+  }).sort((a, b) => b.probability - a.probability);
+}
+
 function brier(rows: RecordRow[], key: 'probabilities' | 'frequencyProbabilities') {
   if (!rows.length) return null;
   return rows.reduce((total, row) => total + row[key].reduce(
@@ -321,7 +335,15 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
     modelBrier < UNIFORM_BRIER && modelBrier < frequencyBrier;
   const validatedEdge = latest.scored >= 100 && latest.net > 0 && modelBeatsBaselines &&
     expectedNet !== null && expectedNet > 0;
-  const signal = validatedEdge;
+  const signal = validatedEdge && duration === 1;
+  const contractCandidates = useMemo(() => compareContracts(forecast.probabilities).slice(0, 6), [forecast.probabilities]);
+  const rejectionReasons = [
+    duration !== 1 ? `Duration mismatch: model tests 1 tick, selected duration is ${duration} ticks.` : null,
+    latest.scored < 100 ? `Insufficient priced history: ${latest.scored}/100 required rounds.` : null,
+    latest.scored >= 100 && latest.net <= 0 ? 'Recent historical net is not positive after the recorded proposal costs.' : null,
+    !modelBeatsBaselines ? 'The model has not beaten both the uniform and frequency baselines.' : null,
+    expectedNet === null ? 'Waiting for a valid live proposal price and payout.' : expectedNet <= 0 ? 'Current proposal has non-positive estimated net value.' : null,
+  ].filter((reason): reason is string => !!reason);
 
   return (
     <Card className="mt-4 border-primary/30">
@@ -337,7 +359,7 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
           <h3 className="text-sm font-bold">ENTRY & EXIT PLAN</h3>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">Decision</span>
-            <strong className={signal && duration === 1 ? 'text-sm text-emerald-600' : 'text-sm text-rose-500'}>{signal && duration === 1 ? 'ENTRY QUALIFIED — MANUAL BUY ONLY' : 'NO ENTRY — WAIT'}</strong>
+            <strong className={signal && duration === 1 ? 'text-sm text-emerald-600' : 'text-sm text-rose-500'}>{signal ? 'RESEARCH CHECKS PASSED — MANUAL REVIEW ONLY' : 'NO ENTRY — WAIT'}</strong>
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Contract</div><strong>{contractMode} · {selectedDigit}</strong></div>
@@ -349,14 +371,27 @@ export function PredictionEnginePanel({ prices, pipSize, symbol, contractMode, s
             <div className="rounded bg-muted/50 p-2"><div className="text-muted-foreground">Selected duration</div><strong>{duration} ticks</strong></div>
           </div>
           <div className="text-xs leading-relaxed text-muted-foreground">
-            {signal && duration === 1
-              ? 'The research filters currently pass for this contract. If you choose to act, enter manually and let this one-tick contract expire. No automatic repeat.'
-              : duration !== 1
-                ? 'The model evaluates only the next received tick, but the trading control is set to ' + duration + ' ticks. Set duration to 1 tick to align the contract with the tested forecast horizon; entry remains blocked until the evidence qualifies.'
-                : 'No statistically qualified entry. Do not buy this round. Reassess after the next scored tick; do not automatically repeat trades.'}
+            {signal
+              ? 'The one-tick research checks pass for the selected contract. This is not a guarantee or an automatic purchase; review the live quote and risk before any manual action.'
+              : rejectionReasons.join(' ') || 'No statistically qualified entry. Wait for more evidence.'}
           </div>
           <div className="text-xs"><strong>Exit:</strong> contract expiry after 1 tick if manually entered. No automatic re-entry.</div>
           <div className="text-[10px] leading-relaxed text-muted-foreground">Predicted probability is the model estimate for the selected contract. Historical win rate is the observed result from the priced sample shown above; it is not a guarantee or a reliable long-run rate when the sample is small.</div>
+        </section>
+        <section className="space-y-2 rounded-lg border p-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Contract probability comparison</h3>
+            <span className="text-[10px] text-muted-foreground">1-tick model · research only</span>
+          </div>
+          <p className="text-[10px] text-muted-foreground">Ranks model-implied probabilities across MATCH, DIFFER, OVER, UNDER, EVEN and ODD. These are not live payout comparisons: only the currently selected contract has the proposal quote shown below.</p>
+          <div className="space-y-1.5">
+            {contractCandidates.map((candidate, index) => (
+              <div key={`${candidate.mode}-${candidate.barrier}`} className="flex items-center justify-between gap-2 rounded bg-muted/40 px-2 py-1.5 text-xs">
+                <span className="min-w-0"><strong>#{index + 1} {candidate.mode}</strong>{candidate.mode !== 'DIGITEVEN' && candidate.mode !== 'DIGITODD' ? ` · ${candidate.barrier}` : ''}{candidate.mode === contractMode && (candidate.mode === 'DIGITEVEN' || candidate.mode === 'DIGITODD' || candidate.barrier === selectedDigit) ? ' · SELECTED' : ''}</span>
+                <strong>{(candidate.probability * 100).toFixed(1)}%</strong>
+              </div>
+            ))}
+          </div>
         </section>
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-lg bg-muted/50 p-3">

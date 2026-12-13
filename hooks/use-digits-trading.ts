@@ -241,6 +241,7 @@ export function useDigitsTrading({ ws, isConnected, isExhausted, isAuthenticated
           break;
         }
         buyResultRef.current = null;
+        clearBuyResult();
         await buyWithProposal(freshProposal);
         let bought: BuyResult | null = null;
         for (let wait = 0; wait < 50; wait++) {
@@ -298,7 +299,7 @@ export function useDigitsTrading({ ws, isConnected, isExhausted, isAuthenticated
       setIsRunActive(false);
       setStake(baseStake.toFixed(2));
     }
-  }, [isRunActive, ws, tradingIsConnected, isAuthenticated, accountType, duration, readEligibleReport, stake, runCount, setStake, buyWithProposal, refreshClosedPositions, runStatus]);
+  }, [isRunActive, ws, tradingIsConnected, isAuthenticated, accountType, duration, readEligibleReport, stake, runCount, setStake, buyWithProposal, clearBuyResult, refreshClosedPositions, runStatus]);
 
   const buyContract = useCallback(async () => {
     if (proposal) {

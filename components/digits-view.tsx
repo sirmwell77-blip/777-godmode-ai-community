@@ -104,6 +104,12 @@ export interface DigitsViewProps {
   proposal: ProposalInfo | null;
   isProposalLoading: boolean;
   buyContract: () => Promise<void>;
+  runCount: number;
+  setRunCount: (count: number) => void;
+  runStatus: string;
+  isRunActive: boolean;
+  startValidatedRun: () => Promise<void>;
+  stopValidatedRun: () => void;
   isBuying: boolean;
   buyResult: BuyResult | null;
   buyError: string | null;
@@ -169,6 +175,12 @@ export function DigitsView({
   proposal,
   isProposalLoading,
   buyContract,
+  runCount,
+  setRunCount,
+  runStatus,
+  isRunActive,
+  startValidatedRun,
+  stopValidatedRun,
   isBuying,
   buyResult,
   buyError,
@@ -569,6 +581,18 @@ export function DigitsView({
                         proposal={proposal}
                         isProposalLoading={isProposalLoading}
                         onBuy={handleBuy}
+                    runCount={runCount}
+                    onRunCountChange={setRunCount}
+                    runStatus={runStatus}
+                    isRunActive={isRunActive}
+                    onStartRun={startValidatedRun}
+                    onStopRun={stopValidatedRun}
+                        runCount={runCount}
+                        onRunCountChange={setRunCount}
+                        runStatus={runStatus}
+                        isRunActive={isRunActive}
+                        onStartRun={startValidatedRun}
+                        onStopRun={stopValidatedRun}
                         isBuying={isBuying}
                         buyResult={buyResult}
                         buyError={buyError}

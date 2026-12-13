@@ -359,6 +359,12 @@ export function DigitsView({
         isBuying={isBuying}
         isConnected={isConnected}
         isAuthenticated={authState === 'authenticated'}
+        runCount={runCount}
+        onRunCountChange={setRunCount}
+        runStatus={runStatus}
+        isRunActive={isRunActive}
+        onStartRun={startValidatedRun}
+        onStopRun={stopValidatedRun}
         editMode={editMode}
         onSelect={onSelect}
         selectedKey={selectedKey}
